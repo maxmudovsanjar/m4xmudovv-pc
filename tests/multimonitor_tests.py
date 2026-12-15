@@ -36,6 +36,9 @@ def main():
     check("_applyGate" in host, "individual apply is not serialized with normal apply")
     check("SystemEvents.DisplaySettingsChanged" in window, "display changes do not refresh monitor state")
     check("MonitorRowsPanel" in xaml and "MonitorModeCombo" in xaml, "monitor management UI is missing")
+    check('LocalizationService.F("monitor.wallpaper"' in window, "monitor assignment label must format the wallpaper title")
+    check('Text = LocalizationService.T("monitor.wallpaper")' not in window, "monitor assignment label still renders a literal {0}")
+    check("selectedItem is null" in window and "MonitorWallpaperPaths.Remove" in window, "stale assignments are not cleared after library/display changes")
     for language in ("en", "uz", "ru"):
         for key in ("settings.monitors", "settings.monitorMode.title", "monitor.span", "monitor.individual", "monitor.duplicate", "monitor.primary", "monitor.wallpaper"):
             check(key in catalog[language], f"{language} missing localization key {key}")

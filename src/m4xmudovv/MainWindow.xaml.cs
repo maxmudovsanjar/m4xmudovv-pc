@@ -860,11 +860,25 @@ public partial class MainWindow : Window
                 Text = $"Monitor {index + 1}  ·  {monitor.Width} × {monitor.Height}  ·  ({monitor.Left}, {monitor.Top})" };
             if (monitor.IsPrimary) title.Text += "  ·  " + LocalizationService.T("monitor.primary");
             var combo = new ComboBox { Height = 34, MinWidth = 220, Tag = monitor.Id, Margin = new Thickness(0, 7, 0, 0) };
+            var assignmentLabel = new TextBlock { FontSize = 11, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) };
             combo.Items.Add(new ComboBoxItem { Content = LocalizationService.T("monitor.none"), Tag = string.Empty });
             foreach (var wallpaper in _wallpapers.Where(w => w.Type == WallpaperType.Image && File.Exists(w.FilePath)))
                 combo.Items.Add(new ComboBoxItem { Content = wallpaper.Title, Tag = wallpaper.FilePath });
             _settings.MonitorWallpaperPaths.TryGetValue(monitor.Id, out var selectedPath);
-            combo.SelectedItem = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(x => string.Equals(x.Tag as string, selectedPath, StringComparison.OrdinalIgnoreCase)) ?? combo.Items[0];
+            var selectedItem = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(x => string.Equals(x.Tag as string, selectedPath, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(selectedPath) && selectedItem is null)
+            {
+                _settings.MonitorWallpaperPaths.Remove(monitor.Id);
+                selectedPath = null;
+                _settingsService.Flush();
+            }
+            combo.SelectedItem = selectedItem ?? combo.Items[0];
+            void RefreshAssignmentLabel()
+            {
+                var selectedTitle = (combo.SelectedItem as ComboBoxItem)?.Content?.ToString();
+                assignmentLabel.Text = LocalizationService.F("monitor.wallpaper", selectedTitle == LocalizationService.T("monitor.none") ? LocalizationService.T("monitor.none") : selectedTitle ?? LocalizationService.T("monitor.none"));
+            }
+            RefreshAssignmentLabel();
             combo.SelectionChanged += (_, _) =>
             {
                 if (combo.SelectedItem is ComboBoxItem { Tag: string path })
@@ -872,11 +886,12 @@ public partial class MainWindow : Window
                     if (string.IsNullOrWhiteSpace(path)) _settings.MonitorWallpaperPaths.Remove(monitor.Id);
                     else _settings.MonitorWallpaperPaths[monitor.Id] = path;
                     _settingsService.Flush();
+                    RefreshAssignmentLabel();
                 }
             };
             var row = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
             row.Children.Add(title);
-            row.Children.Add(new TextBlock { Text = LocalizationService.T("monitor.wallpaper"), FontSize = 11, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) });
+            row.Children.Add(assignmentLabel);
             row.Children.Add(combo);
             MonitorRowsPanel.Children.Add(row);
         }

@@ -87,6 +87,12 @@ jobs:
 
             Linux users: download m4xmudovv-linux-x64.tar.gz, extract it and run ./m4xmudovv-linux-x64/m4xmudovv.Linux.
 
+            What's new in v3.3.8:
+            - Fixed monitor assignment labels so selected wallpaper names are shown instead of the raw {0} placeholder.
+            - Fixed stale per-monitor assignments after wallpaper removal, display reconnection or monitor-layout changes.
+            - Per-monitor dropdowns now preserve and apply the selected image path to the matching Windows monitor device ID, including virtual displays such as spacedesk.
+            - Span, Individual and Duplicate modes retain the existing virtual-desktop coordinate and native Windows wallpaper behavior.
+
             What's new in v3.3.7:
             - Automatic Windows monitor discovery reports count, resolution, orientation, virtual-desktop position and the primary display, including negative coordinates and display-layout changes.
             - Span Across All Monitors uses Windows' virtual desktop coordinates and the native Span mode for one continuous wallpaper.
