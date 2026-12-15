@@ -41,9 +41,28 @@ internal sealed class VideoWallpaperHost
             return WallpaperApplyResult.FailWithLog(LocalizationService.F("host.video.startFailed", layout.Error));
         AppLog.Info($"Shell layout: {layout.Kind}; WorkerW: {NativeMethods.DescribeWindow(layout.WorkerW)}");
 
-        var monitors = DesktopWallpaperApi.GetMonitors();
+        var detectedMonitors = DesktopWallpaperApi.GetMonitors();
+        var monitors = options.MonitorIds is { Count: > 0 }
+            ? detectedMonitors.Where(m => options.MonitorIds.Contains(m.Id, StringComparer.OrdinalIgnoreCase)).ToList()
+            : detectedMonitors.ToList();
         if (monitors.Count == 0)
             return WallpaperApplyResult.FailWithLog(LocalizationService.T("host.video.noMonitors"));
+        AppLog.Info($"Video target selection: mode={options.MonitorMode}, selected={monitors.Count}/{detectedMonitors.Count}, ids={string.Join(",", monitors.Select(m => m.Id))}");
+        if (options.MonitorMode == MultiMonitorMode.Individual && options.MonitorWallpaperPaths is not null)
+        {
+            foreach (var monitor in monitors)
+            {
+                if (!options.MonitorWallpaperPaths.TryGetValue(monitor.Id, out var assigned) || !File.Exists(assigned)) continue;
+                var extension = Path.GetExtension(assigned).ToLowerInvariant();
+                if (extension is not (".mp4" or ".webm" or ".wmv" or ".mov" or ".mkv"))
+                    AppLog.Warn($"Ignoring non-video Individual assignment for monitor {monitor.Id}: '{assigned}'");
+                else
+                    AppLog.Info($"Individual video assignment: monitor={monitor.Id}, path='{assigned}'");
+            }
+        }
+        var renderMonitors = options.MonitorMode == MultiMonitorMode.Span
+            ? new[] { new MonitorInfo("virtual-desktop", monitors.Min(m => m.Left), monitors.Min(m => m.Top), monitors.Max(m => m.Right), monitors.Max(m => m.Bottom), monitors.Any(m => m.IsPrimary)) }
+            : monitors.ToArray();
 
         var targets = layout.IsRaisedDesktop && layout.ShellDefView != IntPtr.Zero
             ? new List<AttachTarget> { new(layout.Progman, layout.ShellDefView, LocalizationService.T("attach.target.raisedDesktop"), UseLayeredParenting: true) }
@@ -58,7 +77,7 @@ internal sealed class VideoWallpaperHost
         var errors = new List<string>();
         foreach (var useHardwareDecoding in attempts)
         {
-            var result = await StartWithEngineAsync(path, title, options, layout, monitors, targets, useHardwareDecoding, cancellationToken);
+            var result = await StartWithEngineAsync(path, title, options, layout, renderMonitors, targets, useHardwareDecoding, cancellationToken);
             if (result.Success) return result;
             errors.Add(result.Message);
             if (!useHardwareDecoding)
@@ -93,7 +112,12 @@ internal sealed class VideoWallpaperHost
             var attemptWindows = new List<VideoWallpaperWindow>();
             foreach (var monitor in monitors)
             {
-                var window = new VideoWallpaperWindow(path, monitor, targets, options, engine);
+                var monitorPath = path;
+                if (options.MonitorMode == MultiMonitorMode.Individual && options.MonitorWallpaperPaths is not null &&
+                    options.MonitorWallpaperPaths.TryGetValue(monitor.Id, out var assigned) && File.Exists(assigned) &&
+                    Path.GetExtension(assigned).ToLowerInvariant() is ".mp4" or ".webm" or ".wmv" or ".mov" or ".mkv")
+                    monitorPath = assigned;
+                var window = new VideoWallpaperWindow(monitorPath, monitor, targets, options, engine);
                 attemptWindows.Add(window);
                 _windows.Add(window);
                 window.Show();

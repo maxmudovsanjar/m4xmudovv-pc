@@ -87,6 +87,13 @@ jobs:
 
             Linux users: download m4xmudovv-linux-x64.tar.gz, extract it and run ./m4xmudovv-linux-x64/m4xmudovv.Linux.
 
+            What's new in v3.3.9:
+            - Multi-monitor controls moved into Playback settings directly below Fit mode: Multi-Monitor Mode and Apply to monitors.
+            - Settings → Monitors is now an information-only view with connected monitor count, number, resolution, position and primary indicator.
+            - Selected monitor targets and mode persist across restarts and update safely when physical or virtual displays reconnect.
+            - Static Individual mode applies the saved per-monitor image map; Duplicate mode targets selected monitors independently.
+            - Video target selection now honors the selected monitor IDs, and Span mode uses one renderer across the virtual desktop bounds.
+
             What's new in v3.3.8:
             - Fixed monitor assignment labels so selected wallpaper names are shown instead of the raw {0} placeholder.
             - Fixed stale per-monitor assignments after wallpaper removal, display reconnection or monitor-layout changes.

@@ -127,7 +127,15 @@ public sealed class DesktopWallpaperHost : IWallpaperHost
         // Attempt 1: IDesktopWallpaper (per monitor, supports Fill / Fit / Stretch).
         try
         {
-            DesktopWallpaperApi.SetImage(file, options.FitMode);
+            var detectedMonitors = DesktopWallpaperApi.GetMonitors();
+            var targets = options.MonitorIds is { Count: > 0 }
+                ? detectedMonitors.Where(m => options.MonitorIds.Contains(m.Id, StringComparer.OrdinalIgnoreCase)).ToList()
+                : detectedMonitors.ToList();
+            if (targets.Count == 0) return WallpaperApplyResult.FailWithLog(LocalizationService.T("host.video.noMonitors"));
+            if (options.MonitorIds is { Count: > 0 })
+                DesktopWallpaperApi.SetImages(targets.Select(m => (m, file)).ToList(), options.FitMode == WallpaperFitMode.Span ? WallpaperFitMode.Fill : options.FitMode);
+            else
+                DesktopWallpaperApi.SetImage(file, options.FitMode);
             AppLog.Info("IDesktopWallpaper.SetPosition + SetWallpaper(all monitors) returned S_OK.");
             var verification = DesktopWallpaperApi.Verify(file, options.FitMode);
             AppLog.Info($"IDesktopWallpaper verification: available={verification.Available} matches={verification.Matches} ({verification.Details})");

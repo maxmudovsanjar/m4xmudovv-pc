@@ -1,6 +1,6 @@
 ; Inno Setup 6 script: builds a lightweight, self-contained m4xmudovv-Setup.exe.
 #define AppName "m4xmudovv"
-#define AppVersion "3.3.8"
+#define AppVersion "3.3.9"
 #define AppExe "m4xmudovv.exe"
 
 [Setup]

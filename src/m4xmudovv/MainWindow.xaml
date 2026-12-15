@@ -444,6 +444,22 @@
                                             <ComboBoxItem Content="{DynamicResource L.fit.span}" Tag="Span" />
                                         </ComboBox>
                                     </Grid>
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="96" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="&#xE7F4;" FontFamily="{StaticResource IconFont}" FontSize="16" Foreground="{DynamicResource Fg_C9CED8}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.settings.monitorMode.title}" FontSize="13" Foreground="{DynamicResource Fg_E6E9EF}" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="PlaybackMonitorModeCombo" Grid.Column="2" Height="36" SelectionChanged="PlaybackMonitorMode_OnSelectionChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.monitor.span}" Tag="Span" />
+                                            <ComboBoxItem Content="{DynamicResource L.monitor.individual}" Tag="Individual" />
+                                            <ComboBoxItem Content="{DynamicResource L.monitor.duplicate}" Tag="Duplicate" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="96" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="&#xE71C;" FontFamily="{StaticResource IconFont}" FontSize="16" Foreground="{DynamicResource Fg_C9CED8}" VerticalAlignment="Top" Margin="0,8,0,0" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.monitor.applyTo}" FontSize="13" Foreground="{DynamicResource Fg_E6E9EF}" VerticalAlignment="Top" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                        <ListBox x:Name="ApplyMonitorList" Grid.Column="2" Height="92" SelectionMode="Multiple" SelectionChanged="ApplyMonitorList_OnSelectionChanged" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 
@@ -697,19 +713,7 @@
                     </Border>
                     <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource L.settings.monitors}" />
                     <Border Style="{StaticResource SettingsCard}">
-                        <StackPanel>
-                            <Grid Margin="22,16">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="230" /></Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,24,0"><TextBlock Style="{StaticResource SettingsTitle}" Text="{DynamicResource L.settings.monitorMode.title}" /><TextBlock Style="{StaticResource SettingsDesc}" Text="{DynamicResource L.settings.monitorMode.desc}" TextWrapping="Wrap" /></StackPanel>
-                                <ComboBox x:Name="MonitorModeCombo" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="MonitorMode_OnSelectionChanged">
-                                    <ComboBoxItem Content="{DynamicResource L.monitor.span}" Tag="Span" />
-                                    <ComboBoxItem Content="{DynamicResource L.monitor.individual}" Tag="Individual" />
-                                    <ComboBoxItem Content="{DynamicResource L.monitor.duplicate}" Tag="Duplicate" />
-                                </ComboBox>
-                            </Grid>
-                            <Border Style="{StaticResource SettingsDivider}" />
-                            <StackPanel x:Name="MonitorRowsPanel" Margin="22,4,22,18" />
-                        </StackPanel>
+                        <StackPanel x:Name="MonitorInfoPanel" Margin="22,4,22,18" />
                     </Border>
                     <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource L.settings.performance}" />
                     <Border Style="{StaticResource SettingsCard}">

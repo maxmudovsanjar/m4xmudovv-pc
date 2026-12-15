@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using m4xmudovv.Models;
 
 namespace m4xmudovv.Services;
@@ -67,6 +68,8 @@ public sealed class AppSettings
     public bool SpanAcrossMonitors { get; set; }
     public MultiMonitorMode MonitorMode { get; set; } = MultiMonitorMode.Duplicate;
     public Dictionary<string, string> MonitorWallpaperPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Selected monitor device IDs for the next apply; empty means all currently connected monitors.</summary>
+    public List<string> MonitorTargetIds { get; set; } = new();
     public double LastAppliedSpeed { get; set; } = 1.0;
 
     // ---- Automatic playlist ----
@@ -114,6 +117,8 @@ public sealed class AppSettings
         if (!Enum.IsDefined(MonitorMode)) MonitorMode = SpanAcrossMonitors ? MultiMonitorMode.Span : MultiMonitorMode.Duplicate;
         MonitorWallpaperPaths ??= new(StringComparer.OrdinalIgnoreCase);
         MonitorWallpaperPaths = new(MonitorWallpaperPaths, StringComparer.OrdinalIgnoreCase);
+        MonitorTargetIds ??= new();
+        MonitorTargetIds = MonitorTargetIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         // NaN/Infinity cannot be written to JSON (System.Text.Json throws), and the defaults for the window
         // position are NaN until the window has actually been moved. RestoreWindowBounds only uses these when
         // WindowWidth/Height are large enough, so normalising the position to 0 is safe and keeps settings savable.

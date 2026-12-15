@@ -440,7 +440,10 @@
     "window.close": "Close",
     "window.maximize": "Maximize",
     "window.minimize": "Minimize",
-    "window.restore": "Restore"
+    "window.restore": "Restore",
+    "monitor.applyTo": "Apply to monitors",
+    "monitor.all": "All monitors",
+    "monitor.number": "Monitor {0}"
   },
   "ru": {
     "about.application": "Приложение",
@@ -883,7 +886,10 @@
     "window.close": "Закрыть",
     "window.maximize": "Развернуть",
     "window.minimize": "Свернуть",
-    "window.restore": "Восстановить"
+    "window.restore": "Восстановить",
+    "monitor.applyTo": "Применить к мониторам",
+    "monitor.all": "Все мониторы",
+    "monitor.number": "Монитор {0}"
   },
   "uz": {
     "about.application": "Ilova",
@@ -1326,6 +1332,9 @@
     "window.close": "Yopish",
     "window.maximize": "Kattalashtirish",
     "window.minimize": "Kichraytirish",
-    "window.restore": "Tiklash"
+    "window.restore": "Tiklash",
+    "monitor.applyTo": "Monitorlarga qo‘llash",
+    "monitor.all": "Barcha monitorlar",
+    "monitor.number": "{0}-monitor"
   }
 }
