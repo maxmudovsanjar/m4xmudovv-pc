@@ -8,7 +8,7 @@ namespace m4xmudovv.Services;
 /// <summary>Result of asking Windows what wallpaper it now reports. Available=false means Windows could not be queried.</summary>
 internal sealed record WallpaperVerification(bool Available, bool Matches, string Details);
 
-internal sealed record MonitorInfo(string Id, int Left, int Top, int Right, int Bottom)
+internal sealed record MonitorInfo(string Id, int Left, int Top, int Right, int Bottom, bool IsPrimary = false)
 {
     public int Width => Right - Left;
     public int Height => Bottom - Top;
@@ -38,6 +38,20 @@ internal static class DesktopWallpaperApi
         public int Right;
         public int Bottom;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NativeMonitorInfo
+    {
+        public int CbSize;
+        public NativeRect Monitor;
+        public NativeRect Work;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    private delegate bool MonitorEnumCallback(IntPtr monitor, IntPtr hdc, ref NativeRect rect, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumCallback callback, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr monitor, ref NativeMonitorInfo info);
 
     // Method order must match the native vtable exactly.
     [ComImport]
@@ -117,6 +131,25 @@ internal static class DesktopWallpaperApi
         catch (Exception) { /* fall through to the virtual-screen fallback */ }
         finally { Release(api); }
 
+        if (monitors.Count > 0)
+        {
+            NativeRect? primary = null;
+            try
+            {
+                EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr hdc, ref NativeRect rect, IntPtr data) =>
+                {
+                    var info = new NativeMonitorInfo { CbSize = Marshal.SizeOf<NativeMonitorInfo>() };
+                    if (GetMonitorInfo(h, ref info) && (info.Flags & 1) != 0) { primary = info.Monitor; return false; }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch (Exception) { }
+            if (primary is { } p)
+                for (var i = 0; i < monitors.Count; i++)
+                    if (monitors[i].Left == p.Left && monitors[i].Top == p.Top && monitors[i].Right == p.Right && monitors[i].Bottom == p.Bottom)
+                        monitors[i] = monitors[i] with { IsPrimary = true };
+        }
+
         if (monitors.Count == 0)
         {
             var x = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
@@ -137,6 +170,18 @@ internal static class DesktopWallpaperApi
             api = Create();
             api.SetPosition(ToPosition(fit));
             api.SetWallpaper(null, path);   // null monitor id = all monitors
+        }
+        finally { Release(api); }
+    }
+
+    public static void SetImages(IReadOnlyList<(MonitorInfo Monitor, string Path)> assignments, WallpaperFitMode fit)
+    {
+        IDesktopWallpaper? api = null;
+        try
+        {
+            api = Create();
+            api.SetPosition(ToPosition(fit == WallpaperFitMode.Span ? WallpaperFitMode.Fill : fit));
+            foreach (var assignment in assignments) api.SetWallpaper(assignment.Monitor.Id, assignment.Path);
         }
         finally { Release(api); }
     }

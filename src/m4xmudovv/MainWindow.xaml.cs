@@ -69,6 +69,7 @@ public partial class MainWindow : Window
     private bool _gamingWasActive;
     private bool _desktopWallpaperPaused;
     private bool _videoPausedForSessionLock;
+    private IReadOnlyList<MonitorInfo> _monitors = Array.Empty<MonitorInfo>();
     private string _statusKey = "details.ready";
     private object?[] _statusArgs = [];
     private string? _statusLiteral;
@@ -150,6 +151,8 @@ public partial class MainWindow : Window
 
         ApplyPlaybackDefaults();
         LoadLibrary();
+        RefreshMonitorRows();
+        SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
         AppLog.Info($"Startup phase: library ({_wallpapers.Count} items) loaded in {startupWatch.ElapsedMilliseconds} ms.");
         _category = _settings.RememberLastCategory ? _settings.LastCategory : LibraryCategory.All;
         UpdateCategoryChips();
@@ -537,6 +540,7 @@ public partial class MainWindow : Window
         RefreshLibraryView();
         foreach (var playlist in _playlists) playlist.RaiseContentChanged();
         _settingsVm.RefreshLocalization();
+        RefreshMonitorRows();
         UpdateWindowControlTexts();
         _trayMenu?.ApplyLanguage();
     }
@@ -834,7 +838,57 @@ public partial class MainWindow : Window
             speed = ratio;
 
         var volume = _settings.DesktopWallpaperSoundEnabled ? _settings.DefaultVolume : 0;
+        if (_settings.MonitorMode == MultiMonitorMode.Span) fit = WallpaperFitMode.Span;
         return new WallpaperApplyOptions(fit, speed, volume);
+    }
+
+    private void SystemEvents_DisplaySettingsChanged(object? sender, EventArgs e)
+        => Dispatcher.BeginInvoke(new Action(RefreshMonitorRows));
+
+    private void RefreshMonitorRows()
+    {
+        if (MonitorRowsPanel is null || MonitorModeCombo is null) return;
+        _monitors = DesktopWallpaperApi.GetMonitors();
+        _syncing = true;
+        try { MonitorModeCombo.SelectedIndex = _settings.MonitorMode switch { MultiMonitorMode.Span => 0, MultiMonitorMode.Individual => 1, _ => 2 }; }
+        finally { _syncing = false; }
+        MonitorRowsPanel.Children.Clear();
+        for (var index = 0; index < _monitors.Count; index++)
+        {
+            var monitor = _monitors[index];
+            var title = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 13,
+                Text = $"Monitor {index + 1}  ·  {monitor.Width} × {monitor.Height}  ·  ({monitor.Left}, {monitor.Top})" };
+            if (monitor.IsPrimary) title.Text += "  ·  " + LocalizationService.T("monitor.primary");
+            var combo = new ComboBox { Height = 34, MinWidth = 220, Tag = monitor.Id, Margin = new Thickness(0, 7, 0, 0) };
+            combo.Items.Add(new ComboBoxItem { Content = LocalizationService.T("monitor.none"), Tag = string.Empty });
+            foreach (var wallpaper in _wallpapers.Where(w => w.Type == WallpaperType.Image && File.Exists(w.FilePath)))
+                combo.Items.Add(new ComboBoxItem { Content = wallpaper.Title, Tag = wallpaper.FilePath });
+            _settings.MonitorWallpaperPaths.TryGetValue(monitor.Id, out var selectedPath);
+            combo.SelectedItem = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(x => string.Equals(x.Tag as string, selectedPath, StringComparison.OrdinalIgnoreCase)) ?? combo.Items[0];
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedItem is ComboBoxItem { Tag: string path })
+                {
+                    if (string.IsNullOrWhiteSpace(path)) _settings.MonitorWallpaperPaths.Remove(monitor.Id);
+                    else _settings.MonitorWallpaperPaths[monitor.Id] = path;
+                    _settingsService.Flush();
+                }
+            };
+            var row = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            row.Children.Add(title);
+            row.Children.Add(new TextBlock { Text = LocalizationService.T("monitor.wallpaper"), FontSize = 11, Foreground = (Brush)FindResource("MutedBrush"), Margin = new Thickness(0, 4, 0, 0) });
+            row.Children.Add(combo);
+            MonitorRowsPanel.Children.Add(row);
+        }
+        if (_monitors.Count == 0) MonitorRowsPanel.Children.Add(new TextBlock { Text = LocalizationService.T("monitor.none"), Margin = new Thickness(0, 10, 0, 0) });
+    }
+
+    private void MonitorMode_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || MonitorModeCombo?.SelectedItem is not ComboBoxItem { Tag: string tag } || !Enum.TryParse<MultiMonitorMode>(tag, out var mode)) return;
+        _settings.MonitorMode = mode;
+        _settings.SpanAcrossMonitors = mode == MultiMonitorMode.Span;
+        _settingsService.Flush();
     }
 
     private async void Apply_OnClick(object sender, RoutedEventArgs e)
@@ -847,6 +901,11 @@ public partial class MainWindow : Window
 
         var item = _selectedWallpaper;
         var options = GetApplyOptions();
+        if (_settings.MonitorMode == MultiMonitorMode.Individual && item.Type != WallpaperType.Image)
+        {
+            SetStatusLiteral("Individual monitor assignments support static images only; video and HTML use Span/Duplicate mode.");
+            return;
+        }
         AppLog.Info($"Set as Wallpaper clicked: title='{item.Title}' type={item.Type} path='{item.FilePath}' fit={options.FitMode} speed={options.SpeedRatio}x");
         ApplyButton.IsEnabled = false;
         SetStatus(item.Type switch
@@ -856,6 +915,22 @@ public partial class MainWindow : Window
             _ => "status.startingImage"
         }, item.Title);
 
+        if (_settings.MonitorMode == MultiMonitorMode.Individual)
+        {
+            var assignments = new Dictionary<string, string>(_settings.MonitorWallpaperPaths, StringComparer.OrdinalIgnoreCase);
+            foreach (var monitor in _monitors) assignments.TryAdd(monitor.Id, item.FilePath);
+            var result = await _wallpaperHost.ApplyIndividualImagesAsync(assignments, options, _lifetime.Token);
+            ApplyButton.IsEnabled = true;
+            SetStatusLiteral(result.Success ? result.Message : LocalizationService.F("status.notApplied", result.Message.Split('\n')[0]));
+            if (result.Success)
+            {
+                foreach (var pair in assignments) _settings.MonitorWallpaperPaths[pair.Key] = pair.Value;
+                _settings.LastAppliedWallpaperPath = item.FilePath;
+                _settings.LastAppliedFitMode = options.FitMode.ToString();
+                _settingsService.Flush();
+            }
+            return;
+        }
         await ApplyWallpaperAsync(item, options, showFailureDialog: true);
     }
 
@@ -1586,6 +1661,7 @@ public partial class MainWindow : Window
         _snowflakes.Clear();
         _lifetime.Cancel();
         SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
+        SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
         LocalizationService.LanguageChanged -= OnLanguageChanged;
         _wallpaperHost.Shutdown();
         _tray.Dispose();

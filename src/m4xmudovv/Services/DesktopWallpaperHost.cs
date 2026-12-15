@@ -62,6 +62,39 @@ public sealed class DesktopWallpaperHost : IWallpaperHost
         }
     }
 
+    public async Task<WallpaperApplyResult> ApplyIndividualImagesAsync(IReadOnlyDictionary<string, string> paths, WallpaperApplyOptions options, CancellationToken cancellationToken = default)
+    {
+        await _applyGate.WaitAsync(cancellationToken);
+        try
+        {
+            var monitors = DesktopWallpaperApi.GetMonitors();
+            if (monitors.Count == 0) return WallpaperApplyResult.FailWithLog(LocalizationService.T("host.video.noMonitors"));
+            var assignments = new List<(MonitorInfo Monitor, string Path)>();
+            foreach (var monitor in monitors)
+            {
+                if (!paths.TryGetValue(monitor.Id, out var source) || string.IsNullOrWhiteSpace(source))
+                    return WallpaperApplyResult.FailWithLog(LocalizationService.F("monitor.assignmentMissing", monitor.Id));
+                var problem = WallpaperDiagnostics.PreflightFile(source);
+                if (problem is not null) return WallpaperApplyResult.FailWithLog(LocalizationService.F("service.imageCannotUse", source, problem));
+                assignments.Add((monitor, await PrepareImageFileAsync(source, cancellationToken)));
+            }
+
+            _video.Stop();
+            _html.Stop();
+            DesktopWallpaperApi.SetImages(assignments, options.FitMode);
+            var summary = LocalizationService.F("monitor.individualSuccess", monitors.Count);
+            AppLog.Info($"Individual static wallpapers applied on {monitors.Count} monitor(s).");
+            return WallpaperApplyResult.Ok(summary);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Error("Individual monitor wallpaper apply failed.", ex);
+            return WallpaperApplyResult.FailWithLog(ex.Message);
+        }
+        finally { _applyGate.Release(); }
+    }
+
     private async Task<WallpaperApplyResult> ApplyImageAsync(WallpaperItem wallpaper, WallpaperApplyOptions options, CancellationToken cancellationToken)
     {
         AppLog.Info($"=== Image wallpaper requested: '{wallpaper.Title}' fit={options.FitMode}");

@@ -11,6 +11,8 @@ public enum ThumbnailQuality { Low, Balanced, High }
 
 public enum LibraryCategory { All, Images, Videos }
 
+public enum MultiMonitorMode { Span, Individual, Duplicate }
+
 /// <summary>Persisted user preferences and remembered application state (settings.json).</summary>
 public sealed class AppSettings
 {
@@ -63,6 +65,8 @@ public sealed class AppSettings
     public string? LastAppliedWallpaperPath { get; set; }
     public string LastAppliedFitMode { get; set; } = "Fill";
     public bool SpanAcrossMonitors { get; set; }
+    public MultiMonitorMode MonitorMode { get; set; } = MultiMonitorMode.Duplicate;
+    public Dictionary<string, string> MonitorWallpaperPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public double LastAppliedSpeed { get; set; } = 1.0;
 
     // ---- Automatic playlist ----
@@ -107,6 +111,9 @@ public sealed class AppSettings
         if (!Enum.IsDefined(ThumbnailQuality)) ThumbnailQuality = ThumbnailQuality.Balanced;
         if (!Enum.IsDefined(Language)) Language = AppLanguage.English;
         if (!Enum.IsDefined(LastCategory)) LastCategory = LibraryCategory.All;
+        if (!Enum.IsDefined(MonitorMode)) MonitorMode = SpanAcrossMonitors ? MultiMonitorMode.Span : MultiMonitorMode.Duplicate;
+        MonitorWallpaperPaths ??= new(StringComparer.OrdinalIgnoreCase);
+        MonitorWallpaperPaths = new(MonitorWallpaperPaths, StringComparer.OrdinalIgnoreCase);
         // NaN/Infinity cannot be written to JSON (System.Text.Json throws), and the defaults for the window
         // position are NaN until the window has actually been moved. RestoreWindowBounds only uses these when
         // WindowWidth/Height are large enough, so normalising the position to 0 is safe and keeps settings savable.

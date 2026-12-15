@@ -36,6 +36,10 @@ jobs:
         shell: pwsh
         run: python tests/localization_tests.py
 
+      - name: Run multi-monitor contract tests
+        shell: pwsh
+        run: python tests/multimonitor_tests.py
+
       - name: Restore
         run: dotnet restore src/m4xmudovv/m4xmudovv.csproj -r win-x64
 
@@ -82,6 +86,13 @@ jobs:
             Wallpapers are imported from the user's own image/video files after installation.
 
             Linux users: download m4xmudovv-linux-x64.tar.gz, extract it and run ./m4xmudovv-linux-x64/m4xmudovv.Linux.
+
+            What's new in v3.3.7:
+            - Automatic Windows monitor discovery reports count, resolution, orientation, virtual-desktop position and the primary display, including negative coordinates and display-layout changes.
+            - Span Across All Monitors uses Windows' virtual desktop coordinates and the native Span mode for one continuous wallpaper.
+            - Individual Wallpapers provides per-monitor static image assignments with persisted settings; Duplicate Across All Monitors remains available for the existing shared-wallpaper behavior.
+            - Monitor settings and assignment labels are available in English, Uzbek and Russian, with graceful handling for disconnected displays.
+            - Existing video and HTML wallpaper functionality is preserved; Individual mode clearly limits assignments to static images.
 
             What's new in v3.3.6:
             - English, Uzbek and Russian now cover the whole Windows app - every page, dialog, tray menu and error message - and switch instantly without a restart. The Linux shell keeps its English interface.

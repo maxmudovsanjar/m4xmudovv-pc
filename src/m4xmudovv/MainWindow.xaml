@@ -695,6 +695,22 @@
                             </Grid>
                         </StackPanel>
                     </Border>
+                    <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource L.settings.monitors}" />
+                    <Border Style="{StaticResource SettingsCard}">
+                        <StackPanel>
+                            <Grid Margin="22,16">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="230" /></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,24,0"><TextBlock Style="{StaticResource SettingsTitle}" Text="{DynamicResource L.settings.monitorMode.title}" /><TextBlock Style="{StaticResource SettingsDesc}" Text="{DynamicResource L.settings.monitorMode.desc}" TextWrapping="Wrap" /></StackPanel>
+                                <ComboBox x:Name="MonitorModeCombo" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="MonitorMode_OnSelectionChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.monitor.span}" Tag="Span" />
+                                    <ComboBoxItem Content="{DynamicResource L.monitor.individual}" Tag="Individual" />
+                                    <ComboBoxItem Content="{DynamicResource L.monitor.duplicate}" Tag="Duplicate" />
+                                </ComboBox>
+                            </Grid>
+                            <Border Style="{StaticResource SettingsDivider}" />
+                            <StackPanel x:Name="MonitorRowsPanel" Margin="22,4,22,18" />
+                        </StackPanel>
+                    </Border>
                     <TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{DynamicResource L.settings.performance}" />
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
