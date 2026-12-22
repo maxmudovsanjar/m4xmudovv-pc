@@ -280,6 +280,22 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Server-side Workshop backend URL. No Telegram tokens or API hashes are stored here.</summary>
+    public string WorkshopServerUrl
+    {
+        get => _settings.WorkshopApiUrl;
+        set
+        {
+            var normalized = WorkshopService.NormalizeBaseUrl(value);
+            if (string.Equals(_settings.WorkshopApiUrl, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                OnPropertyChanged(nameof(WorkshopServerUrl));
+                return;
+            }
+            Commit(nameof(AppSettings.WorkshopApiUrl), () => _settings.WorkshopApiUrl = normalized, nameof(WorkshopServerUrl));
+        }
+    }
+
     public string CacheInfoText
     {
         get => _cacheInfoText;

@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
 
     private ShellPage _page = ShellPage.Wallpapers;
     private string _searchText = string.Empty;
-    private LibraryCategory _category = LibraryCategory.All;
+    private LibraryCategory _category = LibraryCategory.Videos;
 
     // ---------------- Current page ----------------
 
@@ -35,9 +35,9 @@ public sealed partial class MainViewModel
     public RelayCommand NavigateSettingsCommand { get; private set; } = null!;
     public RelayCommand NavigateAboutCommand { get; private set; } = null!;
 
-    public RelayCommand ShowAllCategoryCommand { get; private set; } = null!;
-    public RelayCommand ShowImagesCategoryCommand { get; private set; } = null!;
     public RelayCommand ShowVideosCategoryCommand { get; private set; } = null!;
+    public RelayCommand ShowImagesCategoryCommand { get; private set; } = null!;
+    public RelayCommand ShowWorkshopCategoryCommand { get; private set; } = null!;
 
     private void BuildNavigation()
     {
@@ -51,9 +51,10 @@ public sealed partial class MainViewModel
         NavigateSettingsCommand = new RelayCommand(() => ShowPage(ShellPage.Settings));
         NavigateAboutCommand = new RelayCommand(() => ShowPage(ShellPage.About));
 
-        ShowAllCategoryCommand = new RelayCommand(() => SetCategory(LibraryCategory.All));
-        ShowImagesCategoryCommand = new RelayCommand(() => SetCategory(LibraryCategory.Images));
         ShowVideosCategoryCommand = new RelayCommand(() => SetCategory(LibraryCategory.Videos));
+        ShowImagesCategoryCommand = new RelayCommand(() => SetCategory(LibraryCategory.Images));
+        ShowWorkshopCategoryCommand = new RelayCommand(() => SetCategory(LibraryCategory.Workshop));
+        BuildWorkshop();
     }
 
     public void ShowWallpapers(bool silent = false)
@@ -79,9 +80,13 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsAboutPage));
         OnPropertyChanged(nameof(IsDetailsVisible));
         OnPropertyChanged(nameof(IsStatusBarVisible));
+        OnPropertyChanged(nameof(IsWorkshopDetailsVisible));
+        OnPropertyChanged(nameof(IsLocalDetailsVisible));
 
         if (_page == ShellPage.Favorites) RebuildFavorites();
         if (_page == ShellPage.Playlists) RebuildPlaylists();
+        if (_page == ShellPage.Wallpapers && _category == LibraryCategory.Workshop)
+            EnsureWorkshopLoaded();
         RefreshCounts();
     }
 
@@ -97,7 +102,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSearchActive));
             OnPropertyChanged(nameof(SearchPlaceholderVisible));
-            RebuildVisibleWallpapers();
+            OnSearchChanged();
         }
     }
 
@@ -113,9 +118,12 @@ public sealed partial class MainViewModel
             if (_category == value) return;
             _category = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(IsAllCategory));
-            OnPropertyChanged(nameof(IsImagesCategory));
             OnPropertyChanged(nameof(IsVideosCategory));
+            OnPropertyChanged(nameof(IsImagesCategory));
+            OnPropertyChanged(nameof(IsWorkshopCategory));
+            OnPropertyChanged(nameof(IsWorkshopView));
+            OnPropertyChanged(nameof(IsWorkshopDetailsVisible));
+            OnPropertyChanged(nameof(IsLocalDetailsVisible));
             if (Settings.RememberLastCategory)
             {
                 Settings.LastCategory = value;
@@ -124,14 +132,27 @@ public sealed partial class MainViewModel
         }
     }
 
-    public bool IsAllCategory => _category == LibraryCategory.All;
-    public bool IsImagesCategory => _category == LibraryCategory.Images;
     public bool IsVideosCategory => _category == LibraryCategory.Videos;
+    public bool IsImagesCategory => _category == LibraryCategory.Images;
+    public bool IsWorkshopCategory => _category == LibraryCategory.Workshop;
 
     private void SetCategory(LibraryCategory category)
     {
         Category = category;
+        if (category == LibraryCategory.Workshop)
+        {
+            OnWorkshopCategoryEntered();
+            return;
+        }
         RebuildVisibleWallpapers();
+    }
+
+    private void OnSearchChanged()
+    {
+        if (_category == LibraryCategory.Workshop)
+            _ = LoadWorkshopAsync(reset: true);
+        else
+            RebuildVisibleWallpapers();
     }
 
     // ---------------- Computed page state ----------------
@@ -160,6 +181,7 @@ public sealed partial class MainViewModel
         ShellPage.Playlists => HasOpenPlaylist
             ? Plural(PlaylistWallpapers.Count, "wallpaper")
             : Plural(Playlists.Count, "playlist"),
+        _ when _category == LibraryCategory.Workshop => WorkshopCountText,
         _ => Plural(VisibleWallpapers.Count, "wallpaper")
     };
 
@@ -185,6 +207,9 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasFavorites));
         OnPropertyChanged(nameof(HasPlaylists));
         OnPropertyChanged(nameof(HasPlaylistWallpapers));
+        OnPropertyChanged(nameof(WorkshopCountText));
+        OnPropertyChanged(nameof(HasWorkshopItems));
+        OnPropertyChanged(nameof(ShowWorkshopMessage));
     }
 
     // ---------------- Visible wallpapers ----------------
@@ -198,6 +223,8 @@ public sealed partial class MainViewModel
             source = source.Where(item => item.Type == WallpaperType.Image);
         else if (_category == LibraryCategory.Videos)
             source = source.Where(item => item.Type is WallpaperType.Video or WallpaperType.Html);
+        else if (_category == LibraryCategory.Workshop)
+            source = Enumerable.Empty<WallpaperItem>();
 
         var query = _searchText.Trim();
         if (query.Length > 0)

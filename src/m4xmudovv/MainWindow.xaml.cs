@@ -54,7 +54,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _gamingTimer;
     private readonly GamingModeService _gamingMode = new();
     private readonly HashSet<string> _suspendReasons = new();   // why the details preview is currently paused
-    private LibraryCategory _category = LibraryCategory.All;
+    private LibraryCategory _category = LibraryCategory.Videos;
     private bool _syncing = true;            // true while defaults are pushed into controls: do not write them back to settings
     private bool _exiting;
     private bool _cleanedUp;
@@ -91,6 +91,7 @@ public partial class MainWindow : Window
         // Settings must exist before InitializeComponent: controls raise events while the XAML loads.
         _settingsService = settingsService;
         _settings = settingsService.Settings;
+        _workshopService = new WorkshopService(_settings.WorkshopApiUrl);
         _themeService = themeService;
         _startedFromWindows = startedFromWindows;
         _thumbnailService.Quality = _settings.ThumbnailQuality;
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
         _settingsVm = new SettingsViewModel(_settings, _settingsService, _thumbnailService, GetLibraryStats);
 
         InitializeComponent();
+        InitializeWorkshop();
         AppLog.Info($"Startup phase: window XAML loaded in {startupWatch.ElapsedMilliseconds} ms.");
         LocalizationService.LanguageChanged += OnLanguageChanged;
         SettingsPage.DataContext = _settingsVm;
@@ -118,7 +120,7 @@ public partial class MainWindow : Window
         _hoverDelayTimer.Tick += HoverDelayTimer_OnTick;
         // Typing in the search box must not rebuild (and re-realize every card in) the grid on each keystroke.
         _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        _searchDebounceTimer.Tick += (_, _) => { _searchDebounceTimer.Stop(); RefreshLibraryView(); };
+        _searchDebounceTimer.Tick += (_, _) => { _searchDebounceTimer.Stop(); OnSearchDebounced(); };
         _idleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _idleTimer.Tick += (_, _) => EnterIdleMode();
         _playlistTimer = new DispatcherTimer();
@@ -151,9 +153,11 @@ public partial class MainWindow : Window
         ApplyPlaybackDefaults();
         LoadLibrary();
         AppLog.Info($"Startup phase: library ({_wallpapers.Count} items) loaded in {startupWatch.ElapsedMilliseconds} ms.");
-        _category = _settings.RememberLastCategory ? _settings.LastCategory : LibraryCategory.All;
+        _category = _settings.RememberLastCategory ? _settings.LastCategory : LibraryCategory.Videos;
+        if (!Enum.IsDefined(_category)) _category = LibraryCategory.Videos;
         UpdateCategoryChips();
         RefreshLibraryView();
+        if (_category == LibraryCategory.Workshop) _ = LoadWorkshopAsync(reset: true);
         UpdateTrayVisibility();
         _syncing = false;
         UpdateBackgroundState();
@@ -167,6 +171,7 @@ public partial class MainWindow : Window
         var library = _libraryStore.Load();
         LoadPlaylists(library.Playlists);
         var relocated = false;
+        var libraryChanged = false;
         foreach (var wallpaper in library.Wallpapers)
         {
             var repairedPath = ResolveBundledWallpaperPath(wallpaper.FilePath);
@@ -175,12 +180,19 @@ public partial class MainWindow : Window
                 wallpaper.FilePath = repairedPath;
                 relocated = true;
             }
+            // Existing items automatically organize into Video/Image using their real file type.
+            var detectedType = WallpaperImportService.DetectType(wallpaper.FilePath);
+            if (wallpaper.Type != detectedType)
+            {
+                wallpaper.Type = detectedType;
+                libraryChanged = true;
+            }
             // The persisted value may be a stale path (older builds stored the original image path here).
             // It is refreshed from the thumbnail cache once the window has loaded.
             wallpaper.PreviewPath = string.Empty;
             _wallpapers.Add(wallpaper);
         }
-        if (relocated) SaveLibrary();
+        if (relocated || libraryChanged) SaveLibrary();
         AddBundledWallpapers();
     }
 
@@ -535,6 +547,7 @@ public partial class MainWindow : Window
         if (StopResumeLabel is not null)
             StopResumeLabel.Text = LocalizationService.T(_desktopWallpaperPaused ? "details.resume" : "details.stop");
         RefreshLibraryView();
+        PopulateWorkshopDetails();
         foreach (var playlist in _playlists) playlist.RaiseContentChanged();
         _settingsVm.RefreshLocalization();
         UpdateWindowControlTexts();
@@ -551,6 +564,7 @@ public partial class MainWindow : Window
         _settings.LastSelectedPath = item.FilePath;
         _settingsService.ScheduleSave();
         SetActiveWallpaper(item);
+        UpdateDetailsPanelVisibility();
         StopPreview(false);
         PreviewControls.Visibility = item.Type == WallpaperType.Video ? Visibility.Visible : Visibility.Collapsed;
         DurationText.Text = "—";
@@ -945,6 +959,11 @@ public partial class MainWindow : Window
         _settingsVm.RefreshLibrary();
         UpdateItemCountText();
         if (EmptyStatePanel is null) return;
+        if (_category == LibraryCategory.Workshop)
+        {
+            EmptyStatePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
         var visibleCount = WallpaperItems?.Items.Count ?? _wallpapers.Count;
         EmptyStatePanel.Visibility = visibleCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_wallpapers.Count == 0)
@@ -975,27 +994,33 @@ public partial class MainWindow : Window
         if (WallpaperItems is null || SearchBox is null) return;
         _searchDebounceTimer?.Stop();   // an explicit refresh supersedes a pending debounced search
         StopHoverPreview();
+        if (_category == LibraryCategory.Workshop)
+        {
+            LibraryScroll.Visibility = Visibility.Collapsed;
+            WorkshopPanel.Visibility = Visibility.Visible;
+            EmptyStatePanel.Visibility = Visibility.Collapsed;
+            UpdateDetailsPanelVisibility();
+            UpdateCount();
+            return;
+        }
+
+        LibraryScroll.Visibility = Visibility.Visible;
+        WorkshopPanel.Visibility = Visibility.Collapsed;
         var query = SearchBox.Text.Trim();
-        if (_category == LibraryCategory.All && query.Length == 0)
-        {
-            WallpaperItems.ItemsSource = _wallpapers;   // the live collection: imports appear immediately
-        }
-        else
-        {
-            IEnumerable<WallpaperItem> source = _wallpapers;
-            if (_category == LibraryCategory.Images) source = source.Where(item => item.Type == WallpaperType.Image);
-            else if (_category == LibraryCategory.Videos) source = source.Where(item => item.Type is WallpaperType.Video or WallpaperType.Html);
-            if (query.Length > 0) source = source.Where(item => item.Title.Contains(query, StringComparison.OrdinalIgnoreCase));
-            WallpaperItems.ItemsSource = source.ToList();
-        }
+        IEnumerable<WallpaperItem> source = _wallpapers;
+        if (_category == LibraryCategory.Images) source = source.Where(item => item.Type == WallpaperType.Image);
+        else source = source.Where(item => item.Type is WallpaperType.Video or WallpaperType.Html);
+        if (query.Length > 0) source = source.Where(item => item.Title.Contains(query, StringComparison.OrdinalIgnoreCase));
+        WallpaperItems.ItemsSource = source.ToList();
+        UpdateDetailsPanelVisibility();
         UpdateCount();
     }
 
     private void Category_OnClick(object sender, RoutedEventArgs e)
     {
         var category = ReferenceEquals(sender, CategoryImagesButton) ? LibraryCategory.Images
-            : ReferenceEquals(sender, CategoryVideosButton) ? LibraryCategory.Videos
-            : LibraryCategory.All;
+            : ReferenceEquals(sender, CategoryWorkshopButton) ? LibraryCategory.Workshop
+            : LibraryCategory.Videos;
         _category = category;
         UpdateCategoryChips();
         if (_settings.RememberLastCategory)
@@ -1003,14 +1028,19 @@ public partial class MainWindow : Window
             _settings.LastCategory = category;
             _settingsService.ScheduleSave();
         }
+        if (category == LibraryCategory.Workshop)
+        {
+            OnWorkshopCategoryEntered();
+            return;
+        }
         RefreshLibraryView();
     }
 
     private void UpdateCategoryChips()
     {
-        SetActive(CategoryAllButton, _category == LibraryCategory.All);
-        SetActive(CategoryImagesButton, _category == LibraryCategory.Images);
         SetActive(CategoryVideosButton, _category == LibraryCategory.Videos);
+        SetActive(CategoryImagesButton, _category == LibraryCategory.Images);
+        SetActive(CategoryWorkshopButton, _category == LibraryCategory.Workshop);
     }
 
     private static void SetActive(Button button, bool active)
@@ -1160,6 +1190,11 @@ public partial class MainWindow : Window
                 break;
             case nameof(AppSettings.ThumbnailQuality):
                 _ = RebuildThumbnailsAsync();
+                break;
+            case nameof(AppSettings.WorkshopApiUrl):
+                _workshopService.BaseUrl = _settings.WorkshopApiUrl;
+                ResetWorkshopState();
+                if (_category == LibraryCategory.Workshop) _ = LoadWorkshopAsync(reset: true, forceRefresh: true);
                 break;
         }
     }
@@ -1584,6 +1619,7 @@ public partial class MainWindow : Window
         _idleTimer.Stop();
         _snowTimer.Stop();
         _snowflakes.Clear();
+        CleanupWorkshop();
         _lifetime.Cancel();
         SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
         LocalizationService.LanguageChanged -= OnLanguageChanged;

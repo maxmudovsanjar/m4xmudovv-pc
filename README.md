@@ -2,6 +2,25 @@
 
 A clean Windows 10/11 x64 WPF live wallpaper application with a separate Linux desktop shell built on Avalonia and the shared `m4xmudovv.Core`, built from scratch without Lively Wallpaper source code.
 
+## Workshop update (unreleased working branch)
+
+The wallpaper library now has three sections in a fixed order: **Video**, **Image**, **Workshop**
+(legacy "All" preferences migrate to Video without touching the library or user files).
+
+- **Workshop — Telegram wallpaper catalog:** the channel `https://t.me/m4xmudovvv` is browsed inside
+  the app with clear thumbnails, titles, formats and file sizes. Details open a preview and metadata;
+  the original file is downloaded only for the wallpaper the user selects, then added to the normal
+  library so the existing preview, playback, multi-monitor and apply controls are reused. Catalog
+  pages and thumbnails are cached; browsing never downloads original files.
+- **Secure server-side backend:** `backend/` is a small Python/Telethon (MTProto) service with
+  environment-only Telegram credentials. The desktop app contains no bot tokens, API hashes or
+  sessions. See [`backend/README.md`](backend/README.md) for setup, credentials and API details.
+- **Automatic updates:** the backend polls new channel posts and periodically reconciles deletions;
+  the app refreshes the Workshop view automatically and also offers Refresh and Load more.
+- **Preserved data and features:** existing Video/Image/HTML wallpapers, settings, favorites,
+  playlists, localization, multi-monitor modes and the `m4xmudovv-Setup.exe` installer identity are
+  unchanged.
+
 ## v3.3.6 update
 
 Full three-language UI, first-run defaults and an Intel-friendly performance pass.

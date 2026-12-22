@@ -59,6 +59,9 @@ jobs:
       - name: Localization and first-run tests
         run: python3 tests/localization_tests.py
 
+      - name: Workshop catalog tests
+        run: python3 tests/workshop_tests.py
+
       - name: Build shared core
         run: dotnet build src/m4xmudovv.Core/m4xmudovv.Core.csproj -c Release
 

@@ -93,6 +93,90 @@
             </Border>
         </DataTemplate>
 
+        <DataTemplate x:Key="WorkshopCardTemplate">
+            <Border Width="232" Height="184" Margin="0,0,14,14" BorderThickness="1" CornerRadius="14"
+                    MouseLeftButtonUp="WorkshopCard_OnMouseLeftButtonUp">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" /></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="132" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0">
+                        <Border CornerRadius="13,13,0,0" Background="{DynamicResource Bg_090A0D}" />
+                        <Border CornerRadius="13,13,0,0">
+                            <Border.Background>
+                                <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" />
+                            </Border.Background>
+                        </Border>
+                        <Border CornerRadius="13,13,0,0" Background="{DynamicResource Bg_151A23}" Visibility="{Binding Thumbnail, Converter={StaticResource NullToVisibilityConverter}}" />
+                        <StackPanel Visibility="{Binding Thumbnail, Converter={StaticResource NullToVisibilityConverter}}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Fg_9AA3B2}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding FormatSizeLabel}" FontSize="10" Foreground="{DynamicResource Fg_7D8796}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <Border Height="60" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0" />
+                                    <GradientStop Color="#99000000" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10" IsHitTestVisible="False">
+                            <Border Width="26" Height="26" CornerRadius="13" Background="#8C000000" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,8,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsVideo}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0" />
+                            </Border>
+                            <Border Background="#8C000000" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding FormatSizeLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="#F5F7FA" />
+                            </Border>
+                        </StackPanel>
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Padding="8,3" CornerRadius="8" Background="#F5F7FA" IsHitTestVisible="False">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDownloaded}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="#0B0C0F" />
+                        </Border>
+                    </Grid>
+                    <Grid Grid.Row="1" Margin="14,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding FormatSizeLabel}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource CardMenuButton}" Content="&#xE896;" ToolTip="{DynamicResource L.workshop.download}" AutomationProperties.Name="{DynamicResource L.workshop.download}" Click="WorkshopCardDownload_OnClick" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
         <DataTemplate x:Key="PlaylistCardTemplate">
             <Border Width="232" Height="184" Margin="0,0,14,14" BorderThickness="1" CornerRadius="14"
                     MouseLeftButtonUp="PlaylistCard_OnMouseLeftButtonUp">
@@ -265,9 +349,9 @@
                     </Border>
                     <Border Grid.Column="1" Margin="12,0,0,0" Padding="3" Style="{StaticResource InsetGroup}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="CategoryAllButton" Style="{StaticResource ChipButton}" Tag="Active" Content="{DynamicResource L.library.all}" Click="Category_OnClick" />
-                            <Button x:Name="CategoryImagesButton" Style="{StaticResource ChipButton}" Content="{DynamicResource L.library.images}" Click="Category_OnClick" />
-                            <Button x:Name="CategoryVideosButton" Style="{StaticResource ChipButton}" Content="{DynamicResource L.library.videos}" Click="Category_OnClick" />
+                            <Button x:Name="CategoryVideosButton" Style="{StaticResource ChipButton}" Tag="Active" Content="{DynamicResource L.library.video}" Click="Category_OnClick" />
+                            <Button x:Name="CategoryImagesButton" Style="{StaticResource ChipButton}" Content="{DynamicResource L.library.image}" Click="Category_OnClick" />
+                            <Button x:Name="CategoryWorkshopButton" Style="{StaticResource ChipButton}" Content="{DynamicResource L.library.workshop}" Click="Category_OnClick" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -295,6 +379,31 @@
                             </Button>
                         </StackPanel>
                     </Border>
+                    <Grid x:Name="WorkshopPanel" Visibility="Collapsed">
+                        <ScrollViewer x:Name="WorkshopScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="Library_OnScrollChanged">
+                            <StackPanel>
+                                <ItemsControl x:Name="WorkshopItems" ItemTemplate="{StaticResource WorkshopCardTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,20">
+                                    <Button x:Name="WorkshopRefreshButton" Content="{DynamicResource L.workshop.refresh}" Padding="18,0" Height="38" MinWidth="130" Margin="0,0,10,0" Click="WorkshopRefresh_OnClick" />
+                                    <Button x:Name="WorkshopLoadMoreButton" Style="{StaticResource PrimaryButton}" Content="{DynamicResource L.workshop.loadMore}" Padding="18,0" Height="38" MinWidth="150" Visibility="Collapsed" Click="WorkshopLoadMore_OnClick" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Border x:Name="WorkshopMessagePanel" Visibility="Collapsed" Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="18" Padding="36,32" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
+                            <StackPanel>
+                                <Border Style="{StaticResource EmptyIconBadge}"><TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{DynamicResource Fg_C9D8FF}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                                <TextBlock x:Name="WorkshopMessageTitleText" Text="{DynamicResource L.workshop.empty.title}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0" TextAlignment="Center" />
+                                <TextBlock x:Name="WorkshopMessageBodyText" Text="{DynamicResource L.workshop.empty.body}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="0,8,0,18" />
+                                <Button x:Name="WorkshopRetryButton" Style="{StaticResource PrimaryButton}" Content="{DynamicResource L.workshop.retry}" Padding="18,10" HorizontalAlignment="Center" Click="WorkshopRetry_OnClick" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
 
             </Grid>
@@ -312,7 +421,7 @@
                     </StackPanel>
                 </Button>
 
-                <Border Grid.Row="1" Margin="0,16,0,0" Background="{DynamicResource SurfacePanelBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="18">
+                <Border x:Name="LocalDetailsPanel" Grid.Row="1" Margin="0,16,0,0" Background="{DynamicResource SurfacePanelBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="18">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="18,18,18,20">
                             <!-- Preview -->
@@ -469,6 +578,68 @@
                                     <TextBlock x:Name="FileSizeText" Grid.Row="2" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
                                     <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.details.path}" />
                                     <TextBlock x:Name="SelectedPathText" Grid.Row="3" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" TextWrapping="Wrap" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+                <Border x:Name="WorkshopDetailsPanel" Grid.Row="1" Margin="0,16,0,0" Background="{DynamicResource SurfacePanelBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="18" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="18,18,18,20">
+                            <Border Height="200" CornerRadius="14" Background="#050608">
+                                <Grid>
+                                    <Image x:Name="WorkshopPreviewImage" Stretch="UniformToFill" Visibility="Collapsed" />
+                                    <TextBlock x:Name="WorkshopPreviewPlaceholder" Text="{DynamicResource L.workshop.selectHint}" Foreground="#727B8A" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="16" />
+                                    <Border x:Name="WorkshopPreviewBadge" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10" Background="#8C000000" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Padding="8,3" Visibility="Collapsed">
+                                        <TextBlock x:Name="WorkshopPreviewBadgeText" FontSize="10.5" FontWeight="SemiBold" Foreground="#F5F7FA" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                            <TextBlock x:Name="WorkshopTitleText" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold" Margin="0,20,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="WorkshopTypeText" Text="{DynamicResource L.workshop.selectHint}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="WorkshopDownloadButton" Style="{StaticResource PrimaryButton}" Height="44" Margin="0,20,0,0" Click="WorkshopDownload_OnClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="WorkshopDownloadLabel" Text="{DynamicResource L.workshop.download}" FontSize="14" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="WorkshopDownloadStatusText" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="2,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <TextBlock Style="{StaticResource SectionCaption}" Text="{DynamicResource L.workshop.details}" Margin="2,26,0,10" />
+                            <Border Style="{StaticResource InsetGroup}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.format}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopFormatText" Grid.Row="0" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.size}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopSizeText" Grid.Row="1" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.dimensions}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopDimensionsText" Grid.Row="2" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.duration}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopDurationText" Grid.Row="3" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.filename}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopFilenameText" Grid.Row="4" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.published}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopPublishedText" Grid.Row="5" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.tags}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopTagsText" Grid.Row="6" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.channel}" Margin="0,0,0,12" />
+                                    <TextBlock x:Name="WorkshopChannelText" Grid.Row="7" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" Margin="0,0,0,12" />
+                                    <TextBlock Grid.Row="8" Grid.Column="0" Style="{StaticResource MetaLabel}" Text="{DynamicResource L.workshop.caption}" />
+                                    <TextBlock x:Name="WorkshopCaptionText" Grid.Row="8" Grid.Column="1" Style="{StaticResource MetaValue}" Text="—" TextWrapping="Wrap" />
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -907,6 +1078,18 @@
                                     <ComboBoxItem Content="{DynamicResource L.settings.quality.balanced}" />
                                     <ComboBoxItem Content="{DynamicResource L.settings.quality.high}" />
                                 </ComboBox>
+                            </Grid>
+                            <Border Style="{StaticResource SettingsDivider}" />
+                            <Grid Margin="22,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource SettingsTitle}" Text="{DynamicResource L.settings.workshop.title}" />
+                                    <TextBlock Style="{StaticResource SettingsDesc}" Text="{DynamicResource L.settings.workshop.desc}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" Width="300" Height="38" VerticalAlignment="Center" Text="{Binding WorkshopServerUrl, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{DynamicResource L.settings.workshop.title}" />
                             </Grid>
                             <Border Style="{StaticResource SettingsDivider}" />
                             <Grid Margin="22,16">

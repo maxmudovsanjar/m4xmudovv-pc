@@ -25,6 +25,10 @@ help: ## Show this help
 test: ## Run the Python regression tests
 	$(PYTHON) tests/widgets_review_tests.py
 	$(PYTHON) tests/linux_shell_tests.py
+	$(PYTHON) tests/localization_tests.py
+	$(PYTHON) tests/performance_tests.py
+	$(PYTHON) tests/workshop_tests.py
+	$(PYTHON) -m unittest discover -s backend/tests
 
 build: ## Build the app in Release mode
 	$(DOTNET) build $(PROJECT) -c Release

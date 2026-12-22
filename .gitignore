@@ -6,6 +6,12 @@ obj/
 publish/
 dist/
 publish-linux/
+__pycache__/
+*.pyc
+backend/.env
+backend/.venv/
+backend/cache/
+backend/*.session
 # Large optional wallpaper media is not part of the lightweight installer/repository.
 src/m4xmudovv/Wallpapers/Videos/*
 !src/m4xmudovv/Wallpapers/Videos/.gitkeep

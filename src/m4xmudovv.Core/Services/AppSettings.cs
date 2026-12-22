@@ -9,7 +9,8 @@ public enum AppLanguage { English, Uzbek, Russian }
 
 public enum ThumbnailQuality { Low, Balanced, High }
 
-public enum LibraryCategory { All, Images, Videos }
+/// <summary>The three library sections in their fixed order: Video, Image, Workshop.</summary>
+public enum LibraryCategory { Videos, Images, Workshop }
 
 /// <summary>Persisted user preferences and remembered application state (settings.json).</summary>
 public sealed class AppSettings
@@ -46,8 +47,11 @@ public sealed class AppSettings
 
     // ---- Library ----
     public bool RememberLastCategory { get; set; } = true;
-    public LibraryCategory LastCategory { get; set; } = LibraryCategory.All;
+    public LibraryCategory LastCategory { get; set; } = LibraryCategory.Videos;
     public ThumbnailQuality ThumbnailQuality { get; set; } = ThumbnailQuality.Balanced;
+
+    /// <summary>Address of the server-side Workshop backend. No Telegram secrets are stored in the app.</summary>
+    public string WorkshopApiUrl { get; set; } = "http://127.0.0.1:8787";
 
     // ---- Remembered state ----
     public double WindowLeft { get; set; } = double.NaN;
@@ -106,7 +110,8 @@ public sealed class AppSettings
         if (!Enum.IsDefined(Theme)) Theme = AppTheme.Dark;
         if (!Enum.IsDefined(ThumbnailQuality)) ThumbnailQuality = ThumbnailQuality.Balanced;
         if (!Enum.IsDefined(Language)) Language = AppLanguage.English;
-        if (!Enum.IsDefined(LastCategory)) LastCategory = LibraryCategory.All;
+        if (!Enum.IsDefined(LastCategory)) LastCategory = LibraryCategory.Videos;
+        WorkshopApiUrl = WorkshopService.NormalizeBaseUrl(WorkshopApiUrl);
         // NaN/Infinity cannot be written to JSON (System.Text.Json throws), and the defaults for the window
         // position are NaN until the window has actually been moved. RestoreWindowBounds only uses these when
         // WindowWidth/Height are large enough, so normalising the position to 0 is safe and keeps settings savable.

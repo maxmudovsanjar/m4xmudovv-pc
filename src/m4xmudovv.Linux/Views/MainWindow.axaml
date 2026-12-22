@@ -91,6 +91,80 @@
     </DataTemplate>
 
     <!-- ============================================================
+         Workshop card — Telegram catalog item with thumbnail,
+         format/size and selected/downloaded state.
+         ============================================================ -->
+    <DataTemplate x:Key="WorkshopCardTemplate">
+      <Border Width="232" Height="184" Margin="0,0,14,14" Classes="card"
+              Classes.active="{Binding IsSelected}" Cursor="Hand"
+              Tapped="WorkshopCard_OnTapped">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="132" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <Grid Grid.Row="0">
+            <Border CornerRadius="13,13,0,0" Background="{DynamicResource Bg_090A0D}" />
+            <Border CornerRadius="13,13,0,0">
+              <Border.Background>
+                <ImageBrush Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+              </Border.Background>
+            </Border>
+            <Border CornerRadius="13,13,0,0" Background="{DynamicResource Bg_151A23}"
+                    IsVisible="{Binding Thumbnail, Converter={x:Static conv:ObjectConverters.IsNull}}" />
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsVisible="{Binding Thumbnail, Converter={x:Static conv:ObjectConverters.IsNull}}">
+              <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Fg_9AA3B2}" HorizontalAlignment="Center" />
+              <TextBlock Text="{Binding FormatSizeLabel}" FontSize="10"
+                         Foreground="{DynamicResource Fg_7D8796}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+            </StackPanel>
+
+            <Border Height="60" VerticalAlignment="Bottom" IsHitTestVisible="False">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                  <GradientStop Color="#00000000" Offset="0" />
+                  <GradientStop Color="#99000000" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom" Margin="10" IsHitTestVisible="False">
+              <Border Width="26" Height="26" CornerRadius="13" Background="#8C000000"
+                      BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,8,0"
+                      IsVisible="{Binding IsVideo}">
+                <PathIcon Data="{StaticResource IconPlay}" Width="11" Height="11"
+                          Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <Border Background="#8C000000" BorderBrush="#26FFFFFF" BorderThickness="1"
+                      CornerRadius="8" Padding="8,3" VerticalAlignment="Center">
+                <TextBlock Text="{Binding FormatSizeLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="#F5F7FA" />
+              </Border>
+            </StackPanel>
+
+            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Padding="8,3"
+                    CornerRadius="8" Background="#F5F7FA" IsHitTestVisible="False"
+                    IsVisible="{Binding IsDownloaded}">
+              <PathIcon Data="{StaticResource IconCheck}" Width="11" Height="11" Foreground="#0B0C0F" />
+            </Border>
+          </Grid>
+
+          <Grid Grid.Row="1" Margin="14,0,8,0">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Title}"
+                         FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding FormatSizeLabel}" FontSize="10.5"
+                         Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+    </DataTemplate>
+
+    <!-- ============================================================
          Playlist card — a 1:1 port of PlaylistCardTemplate.
          ============================================================ -->
     <DataTemplate x:Key="PlaylistCardTemplate">
@@ -303,17 +377,17 @@
           </Border>
           <Border Grid.Column="1" Margin="12,0,0,0" Padding="3" Classes="inset" CornerRadius="12">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <Button Classes="chip" Classes.active="{Binding IsAllCategory}" Content="All"
-                      Command="{Binding ShowAllCategoryCommand}" />
-              <Button Classes="chip" Classes.active="{Binding IsImagesCategory}" Content="Images"
-                      Command="{Binding ShowImagesCategoryCommand}" />
-              <Button Classes="chip" Classes.active="{Binding IsVideosCategory}" Content="Videos"
+              <Button Classes="chip" Classes.active="{Binding IsVideosCategory}" Content="Video"
                       Command="{Binding ShowVideosCategoryCommand}" />
+              <Button Classes="chip" Classes.active="{Binding IsImagesCategory}" Content="Image"
+                      Command="{Binding ShowImagesCategoryCommand}" />
+              <Button Classes="chip" Classes.active="{Binding IsWorkshopCategory}" Content="Workshop"
+                      Command="{Binding ShowWorkshopCategoryCommand}" />
             </StackPanel>
           </Border>
         </Grid>
 
-        <Grid Grid.Row="1" Margin="0,18,0,10">
+        <Grid Grid.Row="1" Margin="0,18,0,10" IsVisible="{Binding !IsWorkshopView}">
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding VisibleWallpapers}"
                           ItemTemplate="{StaticResource WallpaperCardTemplate}">
@@ -350,11 +424,55 @@
             </StackPanel>
           </Border>
         </Grid>
+
+        <Grid Grid.Row="1" Margin="0,18,0,10" IsVisible="{Binding IsWorkshopView}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+              <ItemsControl ItemsSource="{Binding WorkshopItems}"
+                            ItemTemplate="{StaticResource WorkshopCardTemplate}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+              </ItemsControl>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                          Margin="0,8,0,20" Spacing="10">
+                <Button Content="Refresh" Height="38" Padding="18,0"
+                        Command="{Binding RefreshWorkshopCommand}" />
+                <Button Classes="primary" Content="Load more" Height="38" Padding="18,0"
+                        Command="{Binding LoadMoreWorkshopCommand}"
+                        IsVisible="{Binding ShowWorkshopLoadMore}" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Border Classes="card" CornerRadius="18" Padding="36,32" HorizontalAlignment="Center"
+                  VerticalAlignment="Center" MaxWidth="440"
+                  IsVisible="{Binding ShowWorkshopMessage}">
+            <StackPanel>
+              <Border Classes="emptyBadge">
+                <PathIcon Data="{StaticResource IconDownload}" Width="24" Height="24"
+                          Foreground="{DynamicResource Fg_C9D8FF}" HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+              </Border>
+              <TextBlock Text="{Binding WorkshopMessageTitle}" FontSize="18" FontWeight="SemiBold"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                         Margin="0,16,0,0" />
+              <TextBlock Text="{Binding WorkshopMessageBody}" FontSize="12"
+                         Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                         TextAlignment="Center" HorizontalAlignment="Center" Margin="0,8,0,18" />
+              <Button Classes="primary" Content="Retry" Padding="18,10" HorizontalAlignment="Center"
+                      Command="{Binding RetryWorkshopCommand}"
+                      IsVisible="{Binding ShowWorkshopRetry}" />
+            </StackPanel>
+          </Border>
+        </Grid>
       </Grid>
 
       <!-- ===================== Import + details panel ===================== -->
       <Grid Grid.Row="1" Grid.Column="2" Margin="0,8,18,14"
-            IsVisible="{Binding IsDetailsVisible}">
+            IsVisible="{Binding IsLocalDetailsVisible}">
         <Grid.RowDefinitions>
           <RowDefinition Height="44" />
           <RowDefinition Height="*" />
@@ -540,6 +658,98 @@
                   <TextBlock Grid.Row="3" Grid.Column="0" Classes="metaLabel" Text="Path" />
                   <TextBlock Grid.Row="3" Grid.Column="1" Classes="metaValue"
                              Text="{Binding SelectedPath}" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+
+      <!-- ===================== Workshop details panel ===================== -->
+      <Grid Grid.Row="1" Grid.Column="2" Margin="0,8,18,14"
+            IsVisible="{Binding IsWorkshopDetailsVisible}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="44" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="Workshop" FontSize="20" FontWeight="SemiBold"
+                   VerticalAlignment="Center" Margin="4,0,0,0" />
+        <Border Grid.Row="1" Margin="0,16,0,0" Background="{DynamicResource SurfacePanelBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="18">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="18,18,28,20">
+              <Border Height="200" CornerRadius="14" Background="#050608" ClipToBounds="True">
+                <Grid>
+                  <Image Source="{Binding SelectedWorkshopItem.Thumbnail}" Stretch="UniformToFill"
+                         IsVisible="{Binding SelectedWorkshopItem.Thumbnail, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+                  <TextBlock Text="Select a Workshop wallpaper to see its details and download it."
+                             Foreground="#727B8A" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             TextAlignment="Center" TextWrapping="Wrap" Margin="16"
+                             IsVisible="{Binding SelectedWorkshopItem.Thumbnail, Converter={x:Static conv:ObjectConverters.IsNull}}" />
+                  <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10"
+                          Background="#8C000000" BorderBrush="#26FFFFFF" BorderThickness="1"
+                          CornerRadius="8" Padding="8,3" IsVisible="{Binding HasSelectedWorkshop}">
+                    <TextBlock Text="{Binding SelectedWorkshopItem.FormatSizeLabel}" FontSize="10.5"
+                               FontWeight="SemiBold" Foreground="#F5F7FA" />
+                  </Border>
+                </Grid>
+              </Border>
+
+              <TextBlock Text="{Binding SelectedWorkshopTitle}" FontSize="22" FontWeight="SemiBold"
+                         TextTrimming="CharacterEllipsis" Margin="0,20,0,0" />
+              <TextBlock Text="{Binding SelectedWorkshopTypeLine}" FontSize="12"
+                         Foreground="{DynamicResource MutedBrush}" Margin="0,2,12,0"
+                         TextWrapping="Wrap" />
+
+              <Button Classes="primary" Height="44" Margin="0,20,0,0" HorizontalAlignment="Stretch"
+                      Command="{Binding DownloadSelectedWorkshopCommand}"
+                      IsEnabled="{Binding HasSelectedWorkshop}">
+                <StackPanel Orientation="Horizontal">
+                  <PathIcon Data="{StaticResource IconDownload}" Width="16" Height="16" />
+                  <TextBlock Text="{Binding SelectedWorkshopDownloadLabel}" FontSize="14" FontWeight="SemiBold"
+                             Margin="12,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <TextBlock Text="{Binding SelectedWorkshopDownloadStatus}" FontSize="12"
+                         Foreground="{DynamicResource MutedBrush}" Margin="2,8,0,0" TextWrapping="Wrap"
+                         IsVisible="{Binding HasSelectedWorkshopDownloadStatus}" />
+
+              <TextBlock Classes="sectionCaption" Text="WORKSHOP DETAILS" Margin="2,26,0,10" />
+              <Border Classes="inset">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <TextBlock Grid.Row="0" Grid.Column="0" Classes="metaLabel" Text="Format" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopFormat}" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="1" Grid.Column="0" Classes="metaLabel" Text="File size" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopSize}" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="2" Grid.Column="0" Classes="metaLabel" Text="Resolution" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopDimensions}" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="3" Grid.Column="0" Classes="metaLabel" Text="Duration" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopDuration}" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="4" Grid.Column="0" Classes="metaLabel" Text="File name" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopFilename}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="5" Grid.Column="0" Classes="metaLabel" Text="Published" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="5" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopPublished}" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="6" Grid.Column="0" Classes="metaLabel" Text="Tags" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="6" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopTags}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="7" Grid.Column="0" Classes="metaLabel" Text="Telegram channel" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="7" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopChannel}" Margin="0,0,0,12" />
+                  <TextBlock Grid.Row="8" Grid.Column="0" Classes="metaLabel" Text="Caption" />
+                  <TextBlock Grid.Row="8" Grid.Column="1" Classes="metaValue" Text="{Binding SelectedWorkshopCaption}" TextWrapping="Wrap" />
                 </Grid>
               </Border>
             </StackPanel>
@@ -1099,7 +1309,7 @@
                   </Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
                     <TextBlock Classes="settingsTitle" Text="Remember last category" />
-                    <TextBlock Classes="settingsDesc" Text="Reopen on the category (All, Images or Videos) you last used." />
+                    <TextBlock Classes="settingsDesc" Text="Reopen on the category (Video, Image or Workshop) you last used." />
                   </StackPanel>
                   <ToggleButton Grid.Column="1" Classes="switch" VerticalAlignment="Center"
                                 IsChecked="{Binding RememberLastCategory, Mode=TwoWay}" />
@@ -1120,6 +1330,19 @@
                     <ComboBoxItem Content="Balanced" />
                     <ComboBoxItem Content="High (sharpest)" />
                   </ComboBox>
+                </Grid>
+                <Border Classes="settingsDivider" />
+                <Grid Margin="22,16">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                    <TextBlock Classes="settingsTitle" Text="Workshop server" />
+                    <TextBlock Classes="settingsDesc" Text="Address of the server-side Telegram catalog backend. Telegram credentials stay on the server." TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1" Width="300" Height="38" VerticalAlignment="Center"
+                           Text="{Binding WorkshopServerUrl, Mode=TwoWay}" />
                 </Grid>
                 <Border Classes="settingsDivider" />
                 <Grid Margin="22,16">

@@ -62,7 +62,7 @@ public sealed class WallpaperItem : INotifyPropertyChanged
         }
     }
 
-    public WallpaperType Type { get; init; }
+    public WallpaperType Type { get; set; }
     public string TypeLabel => Type switch
     {
         WallpaperType.Video => "VIDEO",

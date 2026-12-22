@@ -8,5 +8,7 @@ public static class AppLinks
 {
     public const string TelegramChannel = "https://t.me/m4xmudovvv";
 
+    public const string TelegramChannelUsername = "m4xmudovvv";
+
     public const string SupportEmail = "sanjarplus14@gmail.com";
 }

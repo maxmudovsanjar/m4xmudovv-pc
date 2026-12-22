@@ -151,6 +151,12 @@ public partial class MainWindow : Window
         if (FindDataContext<WallpaperItem>(e.Source) is { } item) viewModel.SelectedWallpaper = item;
     }
 
+    private void WorkshopCard_OnTapped(object? sender, TappedEventArgs e)
+    {
+        if (ViewModel is not { } viewModel) return;
+        if (FindDataContext<WorkshopItem>(e.Source) is { } item) viewModel.SelectWorkshopItem(item);
+    }
+
     private void PlaylistCard_OnTapped(object? sender, TappedEventArgs e)
     {
         if (ViewModel is not { } viewModel) return;

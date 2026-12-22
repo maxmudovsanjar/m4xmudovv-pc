@@ -77,6 +77,7 @@ public partial class MainWindow
         SetActive(NavPlaylistsButton, page == AppPage.Playlists);
         SetActive(NavSettingsButton, page == AppPage.Settings);
         SetActive(NavAboutButton, page == AppPage.About);
+        UpdateDetailsPanelVisibility();
 
         switch (page)
         {
@@ -97,6 +98,9 @@ public partial class MainWindow
             AppPage.Playlists => _openPlaylist is null
                 ? Count(_playlists.Count, "noun.playlist.one", "noun.playlist.many")
                 : Count(_playlistWallpapers.Count, "noun.wallpaper.one", "noun.wallpaper.many"),
+            _ when _category == LibraryCategory.Workshop => _workshopTotal > 0
+                ? LocalizationService.F("count.workshop", _workshopItems.Count, _workshopTotal)
+                : LocalizationService.T("count.zeroWallpapers"),
             _ => Count(WallpaperItems?.Items.Count ?? _wallpapers.Count, "noun.wallpaper.one", "noun.wallpaper.many")
         };
     }
@@ -399,6 +403,7 @@ public partial class MainWindow
         DurationText.Text = "—";
         FileSizeText.Text = "—";
         UpdateDetailsFavoriteGlyph();
+        UpdateDetailsPanelVisibility();
     }
 
     // ======================================================================================

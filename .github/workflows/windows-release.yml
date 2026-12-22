@@ -36,6 +36,10 @@ jobs:
         shell: pwsh
         run: python tests/localization_tests.py
 
+      - name: Run Workshop catalog tests
+        shell: pwsh
+        run: python tests/workshop_tests.py
+
       - name: Restore
         run: dotnet restore src/m4xmudovv/m4xmudovv.csproj -r win-x64
 
