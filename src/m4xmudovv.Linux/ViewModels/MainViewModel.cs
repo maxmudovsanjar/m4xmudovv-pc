@@ -24,6 +24,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly WallpaperLibraryStore _libraryStore;
     private readonly ILinuxWallpaperHost _host;
     private readonly WallpaperImportService _importService = new();
+    private readonly WorkshopService _workshopService;
     internal readonly LinuxThumbnailService ThumbnailService = new();
 
     // Apply and Stop both mutate the host state; serialise them so a Stop clicked during an apply wins.
@@ -44,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject
         _settings = settingsService.Settings;
         _libraryStore = libraryStore;
         _host = wallpaperHost;
+        _workshopService = new WorkshopService(_settings.WorkshopApiUrl);
 
         _library = _libraryStore.Load();
         Wallpapers = new ObservableCollection<WallpaperItem>(_library.Wallpapers);
@@ -52,6 +54,16 @@ public sealed partial class MainViewModel : ObservableObject
         Favorites = new ObservableCollection<WallpaperItem>();
         PlaylistWallpapers = new ObservableCollection<WallpaperItem>();
         Capabilities = wallpaperHost.Capabilities;
+
+        var organized = false;
+        foreach (var wallpaper in Wallpapers)
+        {
+            var detectedType = WallpaperImportService.DetectType(wallpaper.FilePath);
+            if (wallpaper.Type == detectedType) continue;
+            wallpaper.Type = detectedType;
+            organized = true;
+        }
+        if (organized) SaveLibrary();
 
         ApplyCommand = new AsyncRelayCommand(ApplySelectedAsync);
         StopCommand = new AsyncRelayCommand(StopAsync);
@@ -203,6 +215,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
+        if (_category == LibraryCategory.Workshop)
+            await LoadWorkshopAsync(reset: true);
         await RefreshMetadataAsync(_selectedWallpaper);
         foreach (var item in Wallpapers) _ = LoadThumbnailAsync(item);
         foreach (var playlist in Playlists) RefreshPlaylistCover(playlist);

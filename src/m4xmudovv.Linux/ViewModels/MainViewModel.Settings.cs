@@ -15,7 +15,8 @@ public sealed partial class MainViewModel
 {
     private void BuildSettingsBindings()
     {
-        _category = Settings.RememberLastCategory ? Settings.LastCategory : LibraryCategory.All;
+        _category = Settings.RememberLastCategory ? Settings.LastCategory : LibraryCategory.Videos;
+        if (!Enum.IsDefined(_category)) _category = LibraryCategory.Videos;
         ClearCacheCommand = new RelayCommand(ClearThumbnailCache);
         RefreshCacheInfo();
         OnPropertyChanged(nameof(ThemeName));
@@ -219,6 +220,26 @@ public sealed partial class MainViewModel
     {
         get => Settings.RememberLastCategory;
         set => Commit(() => Settings.RememberLastCategory = value, nameof(RememberLastCategory));
+    }
+
+    public string WorkshopServerUrl
+    {
+        get => Settings.WorkshopApiUrl;
+        set
+        {
+            var normalized = WorkshopService.NormalizeBaseUrl(value);
+            if (string.Equals(Settings.WorkshopApiUrl, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                OnPropertyChanged();
+                return;
+            }
+            Settings.WorkshopApiUrl = normalized;
+            _settingsService.ScheduleSave();
+            _workshopService.BaseUrl = normalized;
+            OnPropertyChanged();
+            if (_category == LibraryCategory.Workshop)
+                _ = LoadWorkshopAsync(reset: true, forceRefresh: true);
+        }
     }
 
     public string CacheInfoText { get; private set; } = "No cached thumbnails.";

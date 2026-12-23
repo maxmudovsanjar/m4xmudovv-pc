@@ -6,6 +6,44 @@ using System.Text.Json.Serialization;
 namespace m4xmudovv.Services;
 
 /// <summary>
+/// Migrates the legacy "All" wallpaper section to the first of the new categories (Videos) without
+/// losing the rest of settings.json, and reads old integer enum values safely.
+/// </summary>
+public sealed class LibraryCategoryJsonConverter : JsonConverter<LibraryCategory>
+{
+    public override LibraryCategory Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var value = reader.GetString()?.Trim();
+            if (string.Equals(value, "Workshop", StringComparison.OrdinalIgnoreCase)) return LibraryCategory.Workshop;
+            if (string.Equals(value, "Images", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(value, "Image", StringComparison.OrdinalIgnoreCase)) return LibraryCategory.Images;
+            if (string.Equals(value, "Videos", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(value, "Video", StringComparison.OrdinalIgnoreCase)) return LibraryCategory.Videos;
+            return LibraryCategory.Videos;   // legacy "All" and unknown values
+        }
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number))
+        {
+            // Old enum numeric order was All=0, Images=1, Videos=2.
+            return number switch
+            {
+                1 => LibraryCategory.Images,
+                2 => LibraryCategory.Videos,
+                _ => LibraryCategory.Videos
+            };
+        }
+        if (reader.TokenType == JsonTokenType.Null) return LibraryCategory.Videos;
+        throw new JsonException("Unsupported LibraryCategory value.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, LibraryCategory value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString());
+    }
+}
+
+/// <summary>
 /// Reads and writes settings.json atomically. Platform-neutral: the UI shell adds debouncing
 /// (<c>DispatcherTimer</c> on WPF, <c>DispatcherTimer</c> on Avalonia) on top of this store.
 /// </summary>
@@ -15,7 +53,7 @@ public sealed class SettingsStore
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new LibraryCategoryJsonConverter(), new JsonStringEnumConverter() }
     };
 
     private readonly string _file;

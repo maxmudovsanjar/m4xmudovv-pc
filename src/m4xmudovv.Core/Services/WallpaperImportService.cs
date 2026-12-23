@@ -11,12 +11,18 @@ public sealed class WallpaperImportService
     private static readonly string[] VideoExtensions = [".mp4", ".webm", ".wmv", ".mov", ".mkv"];
     private static readonly string[] HtmlExtensions = [".html", ".htm"];
 
-    public WallpaperItem CreateItem(string path)
+    /// <summary>Classifies a file by extension so existing library entries always land in the right category.</summary>
+    public static WallpaperType DetectType(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        var type = VideoExtensions.Contains(extension) ? WallpaperType.Video
+        return VideoExtensions.Contains(extension) ? WallpaperType.Video
             : HtmlExtensions.Contains(extension) ? WallpaperType.Html
             : WallpaperType.Image;
+    }
+
+    public WallpaperItem CreateItem(string path)
+    {
+        var type = DetectType(path);
         return new WallpaperItem
         {
             Title = Path.GetFileNameWithoutExtension(path),
