@@ -83,7 +83,7 @@ public partial class MainWindow
         {
             case AppPage.Favorites: RefreshFavoritesView(); break;
             case AppPage.Playlists: RefreshPlaylistsView(); break;
-            case AppPage.Settings: _settingsVm.Refresh(); break;
+            case AppPage.Settings: _settingsVm.Refresh(); RefreshMonitorRows(); break;
         }
         UpdateItemCountText();
     }

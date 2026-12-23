@@ -16,7 +16,10 @@ public enum WallpaperFitMode
 public sealed record WallpaperApplyOptions(
     WallpaperFitMode FitMode = WallpaperFitMode.Fill,
     double SpeedRatio = 1.0,
-    double Volume = 0.0)
+    double Volume = 0.0,
+    MultiMonitorMode MonitorMode = MultiMonitorMode.Duplicate,
+    IReadOnlyList<string>? MonitorIds = null,
+    IReadOnlyDictionary<string, string>? MonitorWallpaperPaths = null)
 {
     public static WallpaperFitMode ParseFitMode(string? tag) => tag switch
     {

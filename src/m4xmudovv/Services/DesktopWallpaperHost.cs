@@ -62,6 +62,39 @@ public sealed class DesktopWallpaperHost : IWallpaperHost
         }
     }
 
+    public async Task<WallpaperApplyResult> ApplyIndividualImagesAsync(IReadOnlyDictionary<string, string> paths, WallpaperApplyOptions options, CancellationToken cancellationToken = default)
+    {
+        await _applyGate.WaitAsync(cancellationToken);
+        try
+        {
+            var monitors = DesktopWallpaperApi.GetMonitors();
+            if (monitors.Count == 0) return WallpaperApplyResult.FailWithLog(LocalizationService.T("host.video.noMonitors"));
+            var assignments = new List<(MonitorInfo Monitor, string Path)>();
+            foreach (var monitor in monitors)
+            {
+                if (!paths.TryGetValue(monitor.Id, out var source) || string.IsNullOrWhiteSpace(source))
+                    return WallpaperApplyResult.FailWithLog(LocalizationService.F("monitor.assignmentMissing", monitor.Id));
+                var problem = WallpaperDiagnostics.PreflightFile(source);
+                if (problem is not null) return WallpaperApplyResult.FailWithLog(LocalizationService.F("service.imageCannotUse", source, problem));
+                assignments.Add((monitor, await PrepareImageFileAsync(source, cancellationToken)));
+            }
+
+            _video.Stop();
+            _html.Stop();
+            DesktopWallpaperApi.SetImages(assignments, options.FitMode);
+            var summary = LocalizationService.F("monitor.individualSuccess", monitors.Count);
+            AppLog.Info($"Individual static wallpapers applied on {monitors.Count} monitor(s).");
+            return WallpaperApplyResult.Ok(summary);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Error("Individual monitor wallpaper apply failed.", ex);
+            return WallpaperApplyResult.FailWithLog(ex.Message);
+        }
+        finally { _applyGate.Release(); }
+    }
+
     private async Task<WallpaperApplyResult> ApplyImageAsync(WallpaperItem wallpaper, WallpaperApplyOptions options, CancellationToken cancellationToken)
     {
         AppLog.Info($"=== Image wallpaper requested: '{wallpaper.Title}' fit={options.FitMode}");
@@ -94,7 +127,15 @@ public sealed class DesktopWallpaperHost : IWallpaperHost
         // Attempt 1: IDesktopWallpaper (per monitor, supports Fill / Fit / Stretch).
         try
         {
-            DesktopWallpaperApi.SetImage(file, options.FitMode);
+            var detectedMonitors = DesktopWallpaperApi.GetMonitors();
+            var targets = options.MonitorIds is { Count: > 0 }
+                ? detectedMonitors.Where(m => options.MonitorIds.Contains(m.Id, StringComparer.OrdinalIgnoreCase)).ToList()
+                : detectedMonitors.ToList();
+            if (targets.Count == 0) return WallpaperApplyResult.FailWithLog(LocalizationService.T("host.video.noMonitors"));
+            if (options.MonitorIds is { Count: > 0 })
+                DesktopWallpaperApi.SetImages(targets.Select(m => (m, file)).ToList(), options.FitMode == WallpaperFitMode.Span ? WallpaperFitMode.Fill : options.FitMode);
+            else
+                DesktopWallpaperApi.SetImage(file, options.FitMode);
             AppLog.Info("IDesktopWallpaper.SetPosition + SetWallpaper(all monitors) returned S_OK.");
             var verification = DesktopWallpaperApi.Verify(file, options.FitMode);
             AppLog.Info($"IDesktopWallpaper verification: available={verification.Available} matches={verification.Matches} ({verification.Details})");
