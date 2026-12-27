@@ -1,6 +1,6 @@
 # m4xmudovv-wallpapers (template)
 
-Bu papka alohida `mahmudovsanjar001-lang/m4xmudovv-wallpapers` reposi uchun tayyor workflow shablonidir.
+Bu papka alohida `maxmudovsanjar/m4xmudovv-wallpapers` reposi uchun tayyor workflow shablonidir.
 Asosiy Python kodi `m4xmudovv` reposidagi `backend/workshop_backend/release_sync.py` dan qayta ishlatiladi — kod ikki marta yozilmaydi.
 
 ## Qanday ishlaydi
@@ -12,7 +12,7 @@ Asosiy Python kodi `m4xmudovv` reposidagi `backend/workshop_backend/release_sync
 
 ## Ommaviy `catalog.json` URL
 ```
-https://raw.githubusercontent.com/mahmudovsanjar001-lang/m4xmudovv-wallpapers/main/catalog.json
+https://raw.githubusercontent.com/maxmudovsanjar/m4xmudovv-wallpapers/main/catalog.json
 ```
 
 > Eslatma: Hech qachon `TG_BOT_TOKEN`, `TG_API_ID`, `TG_API_HASH` qiymatlarini kodga, logga yoki desktop ilovaga yozmang.

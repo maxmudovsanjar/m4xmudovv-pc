@@ -54,7 +54,7 @@ except Exception:  # pragma: no cover
     MessageMediaPhoto = None  # type: ignore[assignment]
 
 DEFAULT_CHANNEL = "m4xmudovvv"
-DEFAULT_WALLPAPERS_REPO = "mahmudovsanjar001-lang/m4xmudovv-wallpapers"
+DEFAULT_WALLPAPERS_REPO = "maxmudovsanjar/m4xmudovv-wallpapers"
 DEFAULT_RELEASE_PREFIX = "wallpapers-pack-"
 DEFAULT_MAX_ASSETS_PER_RELEASE = 900  # GitHub hard limit is 1000 assets per release
 GITHUB_MAX_ASSET_BYTES = 2 * 1024 * 1024 * 1024 - 1024 * 1024  # ~2 GiB safety margin
