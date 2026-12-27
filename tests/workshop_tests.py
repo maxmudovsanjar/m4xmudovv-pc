@@ -59,10 +59,10 @@ def test_category_order_and_migration() -> None:
           "Windows library chips must be Video, Image, Workshop in that order")
     check("CategoryAllButton" not in wpf_xaml and "L.library.all" not in wpf_xaml,
           "the All chip must be gone from the Windows library")
-    check('Content="{DynamicResource L.library.video}"' in wpf_xaml
-          and 'Content="{DynamicResource L.library.image}"' in wpf_xaml
+    check('Content="{DynamicResource L.library.videos}"' in wpf_xaml
+          and 'Content="{DynamicResource L.library.images}"' in wpf_xaml
           and 'Content="{DynamicResource L.library.workshop}"' in wpf_xaml,
-          "Windows category chips must use the Video / Image / Workshop labels")
+          "Windows category chips must use the Videos / Images / Workshop labels")
 
     linux_xaml = read(LINUX / "Views" / "MainWindow.axaml")
     linux_order = [
