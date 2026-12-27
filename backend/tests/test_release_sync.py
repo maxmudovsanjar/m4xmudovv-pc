@@ -1,0 +1,177 @@
+"""Unit tests for workshop_backend.release_sync (no network or Telegram secrets required).
+
+Run:
+    python -m unittest backend/tests/test_release_sync.py -v
+"""
+
+from __future__ import annotations
+
+import hashlib
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from workshop_backend.catalog import RawMessage, build_catalog  # noqa: E402
+from workshop_backend.release_sync import (  # noqa: E402
+    BotSyncConfig,
+    build_catalog_document,
+    build_catalog_item,
+    candidate_timestamps,
+    choose_release_tag,
+    compute_sha256,
+    is_usable_frame,
+    media_changed,
+    metadata_changed,
+    release_asset_url,
+    safe_asset_filename,
+    safe_thumb_filename,
+)
+
+
+class ReleaseSyncTests(unittest.TestCase):
+    def test_config_redacts_secrets(self):
+        cfg = BotSyncConfig.from_env({
+            "TG_API_ID": "99999",
+            "TG_API_HASH": "super-secret-hash",
+            "TG_BOT_TOKEN": "123456:SECRET_TOKEN_VALUE",
+            "WORKSHOP_CHANNEL": "https://t.me/m4xmudovvv",
+        })
+        self.assertTrue(cfg.configured)
+        self.assertEqual(cfg.channel, "m4xmudovvv")
+        self.assertNotIn("super-secret-hash", repr(cfg))
+        self.assertNotIn("SECRET_TOKEN_VALUE", repr(cfg))
+        redacted = cfg.redact("err: 123456:SECRET_TOKEN_VALUE super-secret-hash")
+        self.assertNotIn("SECRET_TOKEN_VALUE", redacted)
+        self.assertNotIn("super-secret-hash", redacted)
+
+    def test_missing_secrets_names_only(self):
+        cfg = BotSyncConfig.from_env({})
+        self.assertFalse(cfg.configured)
+        self.assertEqual(cfg.missing_secrets(), ["TG_API_ID", "TG_API_HASH", "TG_BOT_TOKEN"])
+
+    def test_asset_naming_and_urls(self):
+        name = safe_asset_filename("2585", "My Cool Video!.mp4", "mp4")
+        self.assertEqual(name, "wp-2585-My_Cool_Video.mp4")
+        rev_name = safe_asset_filename("2585", "My Cool Video!.mp4", "mp4", revision=2)
+        self.assertEqual(rev_name, "wp-2585-r2-My_Cool_Video.mp4")
+        self.assertEqual(safe_thumb_filename("2585"), "wp-2585.webp")
+        self.assertEqual(safe_thumb_filename("2585", revision=3), "wp-2585-r3.webp")
+        url = release_asset_url("owner/repo", "wallpapers-pack-1", name)
+        self.assertEqual(
+            url,
+            "https://github.com/owner/repo/releases/download/wallpapers-pack-1/wp-2585-My_Cool_Video.mp4",
+        )
+
+    def test_release_rollover_before_limit(self):
+        tag, create = choose_release_tag({}, prefix="wallpapers-pack-", needed_assets=2, max_assets=900)
+        self.assertEqual((tag, create), ("wallpapers-pack-1", True))
+
+        tag, create = choose_release_tag(
+            {"wallpapers-pack-1": 898}, prefix="wallpapers-pack-", needed_assets=2, max_assets=900
+        )
+        self.assertEqual((tag, create), ("wallpapers-pack-1", False))
+
+        tag, create = choose_release_tag(
+            {"wallpapers-pack-1": 899}, prefix="wallpapers-pack-", needed_assets=2, max_assets=900
+        )
+        self.assertEqual((tag, create), ("wallpapers-pack-2", True))
+
+    def test_sha256_and_frame_helpers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "data.bin"
+            sample.write_bytes(b"m4xmudovv")
+            self.assertEqual(
+                compute_sha256(sample),
+                hashlib.sha256(b"m4xmudovv").hexdigest(),
+            )
+        self.assertEqual(candidate_timestamps(None), [0.0])
+        self.assertTrue(all(0.0 <= t <= 10.0 for t in candidate_timestamps(10.0)))
+        self.assertFalse(is_usable_frame(5.0, 2.0))
+        self.assertFalse(is_usable_frame(120.0, 1.0))
+        self.assertTrue(is_usable_frame(80.0, 35.0))
+
+    def test_edit_and_media_change_detection(self):
+        raw = RawMessage(
+            id=10,
+            date="2026-12-20T10:00:00+00:00",
+            caption="#cars #neon",
+            filename="car.mp4",
+            mime_type="video/mp4",
+            size=1000,
+            document_id="doc-10",
+        )
+        entry = build_catalog([raw], channel="m4xmudovvv")[0]
+        existing = {
+            "id": "10",
+            "document_id": "doc-10",
+            "source_size": 1000,
+            "caption": "#cars #neon",
+            "edit_date": "",
+            "file_url": "https://example.com/file.mp4",
+            "thumbnail_url": "https://example.com/thumb.webp",
+        }
+        self.assertFalse(media_changed(existing, entry, raw))
+        self.assertFalse(metadata_changed(existing, "#cars #neon", ""))
+        self.assertTrue(metadata_changed(existing, "#cars #dark", "2026-12-21T10:00:00+00:00"))
+
+        replaced = RawMessage(
+            id=10,
+            date="2026-12-20T10:00:00+00:00",
+            caption="#cars #neon",
+            filename="car.mp4",
+            mime_type="video/mp4",
+            size=2000,
+            document_id="doc-11",
+        )
+        replaced_entry = build_catalog([replaced], channel="m4xmudovvv")[0]
+        self.assertTrue(media_changed(existing, replaced_entry, replaced))
+
+    def test_catalog_schema_fields(self):
+        item_state = {
+            "id": "42",
+            "title": "Cyber City",
+            "type": "video",
+            "tags": ["cyber", "city"],
+            "thumbnail_url": "https://example.com/wp-42.webp",
+            "file_url": "https://example.com/wp-42.mp4",
+            "size": 1234567,
+            "width": 3840,
+            "height": 2160,
+            "duration": 12.345,
+            "sha256": "abc123",
+            "date": "2026-12-25T12:00:00+00:00",
+            "format": "mp4",
+            "filename": "cyber.mp4",
+            "caption": "Cyber City #cyber #city",
+            "release_tag": "wallpapers-pack-1",
+        }
+        doc = build_catalog_document({"42": item_state}, channel="m4xmudovvv")
+        self.assertEqual(doc["count"], 1)
+        self.assertEqual(doc["channel"], "m4xmudovvv")
+        item = doc["items"][0]
+        for key in (
+            "id",
+            "title",
+            "type",
+            "tags",
+            "thumbnail",
+            "file",
+            "size",
+            "resolution",
+            "duration",
+            "sha256",
+            "date",
+        ):
+            self.assertIn(key, item)
+        self.assertEqual(item["resolution"], "3840x2160")
+        self.assertEqual(item["duration"], 12.35)
+        self.assertEqual(build_catalog_item(item_state, "m4xmudovvv")["tags"], ["cyber", "city"])
+
+
+if __name__ == "__main__":
+    unittest.main()

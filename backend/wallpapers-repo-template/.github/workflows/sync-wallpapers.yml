@@ -1,0 +1,90 @@
+name: Sync Telegram Wallpapers
+
+on:
+  schedule:
+    # Runs every 4 hours (UTC).
+    - cron: "0 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      start_id:
+        description: "Starting Telegram message ID (optional, 1 for full backfill)"
+        required: false
+        default: ""
+      end_id:
+        description: "Ending Telegram message ID (optional, blank = auto)"
+        required: false
+        default: ""
+      recheck_all:
+        description: "Re-check all imported posts for edited captions/files"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-wallpapers
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout wallpapers repo
+        uses: actions/checkout@v4
+        with:
+          path: wallpapers-repo
+
+      - name: Checkout m4xmudovv backend code (reused without duplication)
+        uses: actions/checkout@v4
+        with:
+          repository: mahmudovsanjar001-lang/m4xmudovv
+          ref: main
+          path: app-repo
+          sparse-checkout: |
+            backend/workshop_backend
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg and Python dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install "telethon>=1.36,<2" "Pillow>=10"
+
+      - name: Run Telegram -> GitHub Releases sync
+        working-directory: wallpapers-repo
+        env:
+          PYTHONPATH: ${{ github.workspace }}/app-repo/backend
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          WORKSHOP_CHANNEL: m4xmudovvv
+          WALLPAPERS_REPO: ${{ github.repository }}
+          TG_START_ID: ${{ inputs.start_id }}
+          TG_END_ID: ${{ inputs.end_id }}
+          TG_RECHECK_ALL: ${{ inputs.recheck_all }}
+        run: |
+          python -m workshop_backend.release_sync \
+            --state sync_state.json \
+            --catalog catalog.json
+
+      - name: Commit updated catalog.json and sync_state.json
+        working-directory: wallpapers-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain catalog.json sync_state.json)" ]; then
+            git add catalog.json sync_state.json
+            git commit -m "chore(catalog): sync Telegram wallpapers"
+            git push
+          else
+            echo "No catalog changes."
+          fi
