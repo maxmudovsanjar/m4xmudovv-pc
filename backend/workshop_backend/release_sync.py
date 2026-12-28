@@ -32,12 +32,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlparse
 
 from .catalog import (
     RawMessage,
     WorkshopEntry,
-    build_catalog,
+    classify_document,
     derive_title,
     extract_tags,
 )
@@ -47,11 +47,9 @@ from .telegram_source import extract_raw_message
 try:  # Keep pure unit tests runnable without Telethon installed.
     from telethon import TelegramClient
     from telethon.sessions import MemorySession
-    from telethon.tl.types import MessageMediaPhoto
 except Exception:  # pragma: no cover
     TelegramClient = None  # type: ignore[assignment]
     MemorySession = None  # type: ignore[assignment]
-    MessageMediaPhoto = None  # type: ignore[assignment]
 
 DEFAULT_CHANNEL = "m4xmudovvv"
 DEFAULT_WALLPAPERS_REPO = "maxmudovsanjar/m4xmudovv-wallpapers"
@@ -66,6 +64,11 @@ STATE_SCHEMA_VERSION = 1
 
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _RELEASE_NUM_RE = re.compile(r"(\d+)$")
+EXCLUDED_DOC_ATTRIBUTES = (
+    "DocumentAttributeVideo",
+    "DocumentAttributeAnimated",
+    "DocumentAttributeSticker",
+)
 
 
 def _env_int(env: Mapping[str, str], name: str, default: int, minimum: int = 0) -> int:
@@ -204,6 +207,15 @@ def release_asset_url(repo: str, tag: str, asset_name: str) -> str:
     )
 
 
+def asset_name_from_url(url: str) -> str:
+    """Extracts the decoded GitHub Release asset filename from a download URL."""
+    if not url:
+        return ""
+    path = urlparse(url).path
+    name = path.rsplit("/", 1)[-1]
+    return unquote(name)
+
+
 def format_resolution(width: int, height: int) -> str:
     return f"{width}x{height}" if width > 0 and height > 0 else ""
 
@@ -287,8 +299,9 @@ def describe_message_for_report(message: Any) -> dict[str, Any]:
     }
 
 
-def format_report_line(info: Mapping[str, Any]) -> str:
+def format_report_line(info: Mapping[str, Any], decision: str = "") -> str:
     attrs = ",".join(info.get("attributes") or [])
+    suffix = f" decision={decision}" if decision else ""
     return (
         f"id={info.get('id')} "
         f"kind={info.get('media_kind')} "
@@ -298,58 +311,85 @@ def format_report_line(info: Mapping[str, Any]) -> str:
         f"attrs=[{attrs}] "
         f"supports_streaming={info.get('supports_streaming')} "
         f"has_thumb={info.get('has_thumb')}"
+        f"{suffix}"
     )
 
 
-def extract_message_metadata(message: Any) -> RawMessage | None:
-    """Wraps telegram_source.extract_raw_message and also accepts compressed channel photos."""
+def evaluate_file_message(message: Any) -> tuple[RawMessage | None, str, str, str]:
+    """Strict File-only rule for release_sync.
+
+    Accepts ONLY MessageMediaDocument image/video files that have NO
+    DocumentAttributeVideo, DocumentAttributeAnimated, or DocumentAttributeSticker,
+    and excludes .gif / image/gif and compressed photos.
+
+    Returns (raw_message_or_none, media_type, format_name, skip_reason).
+    Empty skip_reason means the message should be imported.
+    """
     if message is None:
-        return None
-    raw = extract_raw_message(message)
-    if raw is not None:
-        return raw
-
+        return None, "", "", "no_media"
     media = getattr(message, "media", None)
-    photo = getattr(message, "photo", None) or getattr(media, "photo", None)
-    if photo is None:
-        return None
-    if MessageMediaPhoto is not None and media is not None and not isinstance(media, MessageMediaPhoto):
-        return None
+    document = getattr(message, "document", None) or getattr(media, "document", None)
+    if document is None:
+        photo = getattr(message, "photo", None) or getattr(media, "photo", None)
+        if photo is not None:
+            return None, "", "", "compressed_photo"
+        if media is None:
+            return None, "", "", "no_media"
+        return None, "", "", "not_document"
 
-    msg_id = int(getattr(message, "id", 0) or 0)
-    if msg_id <= 0:
-        return None
+    attr_names = {
+        str(getattr(attr, "className", attr.__class__.__name__))
+        for attr in (getattr(document, "attributes", None) or [])
+    }
+    for blocked in EXCLUDED_DOC_ATTRIBUTES:
+        if blocked in attr_names:
+            return None, "", "", f"excluded_attr:{blocked}"
 
-    best_w = 0
-    best_h = 0
-    best_size = 0
-    for size_obj in getattr(photo, "sizes", None) or []:
-        w = int(getattr(size_obj, "w", 0) or 0)
-        h = int(getattr(size_obj, "h", 0) or 0)
-        s = 0
-        if hasattr(size_obj, "size"):
-            s = int(getattr(size_obj, "size", 0) or 0)
-        elif hasattr(size_obj, "sizes"):
-            sizes = getattr(size_obj, "sizes", None) or []
-            s = int(max(sizes)) if sizes else 0
-        if (w * h, s) >= (best_w * best_h, best_size):
-            best_w, best_h, best_size = w, h, s
+    raw = extract_raw_message(message)
+    if raw is None:
+        return None, "", "", "unsupported_format"
 
-    photo_id = str(getattr(photo, "id", "") or msg_id)
-    return RawMessage(
-        id=msg_id,
-        date=parse_iso_date(getattr(message, "date", None)),
-        caption=str(getattr(message, "message", "") or ""),
-        filename=f"photo-{msg_id}.jpg",
-        mime_type="image/jpeg",
-        size=best_size,
-        width=best_w,
-        height=best_h,
-        duration=None,
-        has_video_attribute=False,
-        has_thumbnail=True,
-        thumb_token=f"photo:{photo_id}:{best_size}",
-        document_id=f"photo:{photo_id}",
+    mime = (raw.mime_type or "").strip().lower().split(";", 1)[0]
+    ext = Path((raw.filename or "").strip().lower()).suffix
+    if ext == ".gif" or mime == "image/gif":
+        return None, "", "", "gif_excluded"
+
+    classified = classify_document(raw.filename, raw.mime_type)
+    if classified is None:
+        return None, "", "", "unsupported_format"
+    media_type, format_name = classified
+    if format_name == "gif":
+        return None, "", "", "gif_excluded"
+    return raw, media_type, format_name, ""
+
+
+def entry_from_raw(
+    raw: RawMessage,
+    media_type: str,
+    format_name: str,
+    channel: str,
+) -> WorkshopEntry:
+    """Creates one standalone WorkshopEntry without preview+original pairing."""
+    filename = raw.filename or f"wallpaper-{raw.id}.{format_name}"
+    return WorkshopEntry(
+        id=str(raw.id),
+        message_id=raw.id,
+        title=derive_title(raw.caption, filename),
+        caption=(raw.caption or "").strip(),
+        filename=filename,
+        format=format_name,
+        mime_type=raw.mime_type,
+        media_type=media_type,
+        file_size=raw.size,
+        width=raw.width,
+        height=raw.height,
+        duration_seconds=raw.duration,
+        published_at=raw.date,
+        tags=extract_tags(raw.caption),
+        channel=channel,
+        thumbnail_message_id=raw.id,
+        thumb_token=raw.thumb_token,
+        preview_message_id=None,
     )
 
 
@@ -770,6 +810,39 @@ class GitHubReleasePublisher:
             release_asset_url(self._repo, tag, thumb_path.name),
         )
 
+    def delete_asset(self, tag: str, asset_name: str) -> bool:
+        """Deletes one asset from a GitHub Release. Returns False if it was already gone."""
+        if not tag or not asset_name:
+            return False
+        if self._dry_run:
+            return True
+        proc = subprocess.run(
+            [
+                "gh",
+                "release",
+                "delete-asset",
+                tag,
+                asset_name,
+                "--repo",
+                self._repo,
+                "--yes",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            counts = self._load_counts()
+            if tag in counts and counts[tag] > 0:
+                counts[tag] -= 1
+            return True
+        stderr = (proc.stderr or "").lower()
+        if "not found" in stderr or "404" in stderr:
+            return False
+        raise RuntimeError(
+            f"gh release delete-asset failed ({proc.returncode}): {proc.stderr.strip()}"
+        )
+
 
 # ---------------------------------------------------------------------------
 # State persistence
@@ -910,6 +983,7 @@ async def run_sync(config: BotSyncConfig, state_path: Path, catalog_path: Path) 
 
     uploaded_count = 0
     edited_count = 0
+    removed_count = 0
     skipped_count = 0
     failed_count = 0
 
@@ -923,16 +997,27 @@ async def run_sync(config: BotSyncConfig, state_path: Path, catalog_path: Path) 
             range_desc = f"{report_start}..{config.end_id}" if config.end_id > 0 else f"{report_start}..auto"
             print(f"[report] Read-only scan for message IDs {range_desc} (nothing downloaded or modified).")
             report_msgs, highest_seen = await _scan_new_messages(client, entity, config, report_start)
+            would_import = 0
+            would_skip = 0
             for msg_id in sorted(report_msgs.keys()):
-                info = describe_message_for_report(report_msgs[msg_id])
-                print(f"[report] {format_report_line(info)}")
+                msg = report_msgs[msg_id]
+                info = describe_message_for_report(msg)
+                _, media_type, format_name, reason = evaluate_file_message(msg)
+                if reason:
+                    would_skip += 1
+                    decision = f"SKIP({reason})"
+                else:
+                    would_import += 1
+                    decision = f"IMPORT({media_type}/{format_name})"
+                print(f"[report] {format_report_line(info, decision=decision)}")
             print(
-                f"[report] Done. media_posts={len(report_msgs)} highest_id_seen={highest_seen} "
+                f"[report] Done. would_import={would_import} skipped={would_skip} "
+                f"total_media={len(report_msgs)} highest_id_seen={highest_seen} "
                 "(no files downloaded, no releases/state/catalog changed)."
             )
             return 0
 
-        # 1. Re-check known IDs (metadata only) to catch edited captions or replaced files.
+        # 1. Re-check known IDs (metadata only) to catch edited captions, replaced files, or items that no longer match.
         known_ids = sorted(int(k) for k in items_state.keys() if k.isdigit())
         if not config.recheck_all and config.recheck_recent > 0:
             recheck_ids = known_ids[-config.recheck_recent :]
@@ -943,8 +1028,38 @@ async def run_sync(config: BotSyncConfig, state_path: Path, catalog_path: Path) 
 
         rechecked_msgs: dict[int, Any] = {}
         if recheck_ids:
-            print(f"[sync] Re-checking {len(recheck_ids)} known post(s) for edits...")
+            print(f"[sync] Re-checking {len(recheck_ids)} known post(s) for edits and filter compliance...")
             rechecked_msgs = await _fetch_messages_by_id(client, entity, recheck_ids, config.batch_size)
+
+            # Remove already-imported items that no longer exist or fail the strict File-only rule.
+            for msg_id in recheck_ids:
+                item_id = str(msg_id)
+                existing = items_state.get(item_id)
+                if existing is None:
+                    continue
+                msg = rechecked_msgs.get(msg_id)
+                if msg is None:
+                    remove_reason = "deleted"
+                else:
+                    _, _, _, remove_reason = evaluate_file_message(msg)
+                if not remove_reason:
+                    continue
+
+                tag = str(existing.get("release_tag") or "")
+                for url_key in ("file_url", "thumbnail_url"):
+                    asset_name = asset_name_from_url(str(existing.get(url_key) or ""))
+                    if tag and asset_name:
+                        try:
+                            publisher.delete_asset(tag, asset_name)
+                        except Exception as exc:
+                            print(
+                                f"[warn] Could not delete asset {asset_name} from {tag}: "
+                                f"{config.redact(str(exc))}",
+                                file=sys.stderr,
+                            )
+                items_state.pop(item_id, None)
+                removed_count += 1
+                print(f"[remove] Removed #{item_id} ({remove_reason}) from state, catalog, and release assets.")
 
         # 2. Scan new posts by message ID.
         print(f"[sync] Scanning channel messages starting from ID {start_scan}...")
@@ -952,27 +1067,21 @@ async def run_sync(config: BotSyncConfig, state_path: Path, catalog_path: Path) 
         print(f"[sync] Found {len(new_msgs)} media message(s) in scan (highest ID seen: {highest_seen}).")
 
         all_msgs = {**rechecked_msgs, **new_msgs}
-        raw_messages: list[RawMessage] = []
-        raw_by_id: dict[int, RawMessage] = {}
+        candidates: list[tuple[WorkshopEntry, RawMessage, Any]] = []
         for msg_id, msg in sorted(all_msgs.items()):
-            raw = extract_message_metadata(msg)
+            raw, media_type, format_name, reason = evaluate_file_message(msg)
             if raw is None:
                 continue
-            raw_messages.append(raw)
-            raw_by_id[msg_id] = raw
+            entry = entry_from_raw(raw, media_type, format_name, config.channel)
+            candidates.append((entry, raw, msg))
 
-        entries = build_catalog(raw_messages, channel=config.channel)
         # Process oldest -> newest so releases fill chronologically.
-        entries.sort(key=lambda e: (e.published_at, e.message_id))
+        candidates.sort(key=lambda item: (item[0].published_at, item[0].message_id))
 
         with tempfile.TemporaryDirectory(prefix="m4x-wp-sync-") as workdir:
             work_path = Path(workdir)
-            for entry in entries:
+            for entry, raw, msg in candidates:
                 item_id = entry.id
-                msg = all_msgs.get(entry.message_id)
-                raw = raw_by_id.get(entry.message_id)
-                if msg is None or raw is None:
-                    continue
 
                 existing = items_state.get(item_id)
                 edit_date = extract_edit_date(msg)
@@ -1089,7 +1198,7 @@ async def run_sync(config: BotSyncConfig, state_path: Path, catalog_path: Path) 
             save_json_atomic(state_path, state)
             save_json_atomic(catalog_path, catalog)
         print(
-            f"[done] uploaded={uploaded_count} edited={edited_count} "
+            f"[done] uploaded={uploaded_count} edited={edited_count} removed={removed_count} "
             f"skipped={skipped_count} failed={failed_count} total={catalog['count']}"
         )
         return 0

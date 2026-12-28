@@ -19,12 +19,15 @@ if str(BACKEND) not in sys.path:
 from workshop_backend.catalog import RawMessage, build_catalog  # noqa: E402
 from workshop_backend.release_sync import (  # noqa: E402
     BotSyncConfig,
+    asset_name_from_url,
     build_catalog_document,
     build_catalog_item,
     candidate_timestamps,
     choose_release_tag,
     compute_sha256,
     describe_message_for_report,
+    entry_from_raw,
+    evaluate_file_message,
     format_report_line,
     is_usable_frame,
     media_changed,
@@ -236,6 +239,115 @@ class ReleaseSyncTests(unittest.TestCase):
         self.assertEqual(photo_info["size"], 54321)
         self.assertIsNone(photo_info["supports_streaming"])
         self.assertTrue(photo_info["has_thumb"])
+        self.assertIn("decision=SKIP(compressed_photo)", format_report_line(photo_info, "SKIP(compressed_photo)"))
+
+    def test_strict_file_only_filter_rules(self):
+        class DocumentAttributeFilename:
+            def __init__(self, file_name):
+                self.file_name = file_name
+
+        class DocumentAttributeVideo:
+            def __init__(self, supports_streaming=True):
+                self.supports_streaming = supports_streaming
+
+        class DocumentAttributeAnimated:
+            pass
+
+        class DocumentAttributeSticker:
+            pass
+
+        def make_doc_msg(msg_id, filename, mime_type, attrs, size=1000):
+            class FakeDoc:
+                pass
+            class FakeMsg:
+                pass
+            doc = FakeDoc()
+            doc.id = msg_id
+            doc.mime_type = mime_type
+            doc.size = size
+            doc.attributes = attrs
+            doc.thumbs = []
+            msg = FakeMsg()
+            msg.id = msg_id
+            msg.media = object()
+            msg.document = doc
+            msg.date = None
+            msg.message = ""
+            return msg
+
+        # 2577: video sent as File (only DocumentAttributeFilename) -> IMPORT
+        raw_v, mtype, fmt, reason = evaluate_file_message(
+            make_doc_msg(2577, "v520.mp4", "video/mp4", [DocumentAttributeFilename("v520.mp4")], size=13_000_000)
+        )
+        self.assertEqual(reason, "")
+        self.assertIsNotNone(raw_v)
+        self.assertEqual((mtype, fmt), ("video", "mp4"))
+
+        # Image sent as File -> IMPORT
+        raw_i, mtype, fmt, reason = evaluate_file_message(
+            make_doc_msg(2585, "wall.png", "image/png", [DocumentAttributeFilename("wall.png")])
+        )
+        self.assertEqual(reason, "")
+        self.assertEqual((mtype, fmt), ("image", "png"))
+
+        # 2576: normal video with DocumentAttributeVideo -> SKIP
+        raw_nv, _, _, reason = evaluate_file_message(
+            make_doc_msg(2576, "v520.mp4", "video/mp4", [DocumentAttributeVideo(True), DocumentAttributeFilename("v520.mp4")])
+        )
+        self.assertIsNone(raw_nv)
+        self.assertEqual(reason, "excluded_attr:DocumentAttributeVideo")
+
+        # Animated document / GIF -> SKIP
+        raw_a, _, _, reason = evaluate_file_message(
+            make_doc_msg(101, "loop.mp4", "video/mp4", [DocumentAttributeAnimated(), DocumentAttributeFilename("loop.mp4")])
+        )
+        self.assertIsNone(raw_a)
+        self.assertEqual(reason, "excluded_attr:DocumentAttributeAnimated")
+
+        raw_gif, _, _, reason = evaluate_file_message(
+            make_doc_msg(102, "anim.gif", "image/gif", [DocumentAttributeFilename("anim.gif")])
+        )
+        self.assertIsNone(raw_gif)
+        self.assertEqual(reason, "gif_excluded")
+
+        # Sticker -> SKIP
+        raw_s, _, _, reason = evaluate_file_message(
+            make_doc_msg(103, "sticker.webm", "video/webm", [DocumentAttributeSticker(), DocumentAttributeFilename("sticker.webm")])
+        )
+        self.assertIsNone(raw_s)
+        self.assertEqual(reason, "excluded_attr:DocumentAttributeSticker")
+
+        # Compressed photo -> SKIP
+        class FakePhotoMsg:
+            id = 2580
+            media = object()
+            document = None
+            photo = object()
+
+        raw_p, _, _, reason = evaluate_file_message(FakePhotoMsg())
+        self.assertIsNone(raw_p)
+        self.assertEqual(reason, "compressed_photo")
+
+        # Unsupported file -> SKIP
+        raw_u, _, _, reason = evaluate_file_message(
+            make_doc_msg(104, "setup.exe", "application/octet-stream", [DocumentAttributeFilename("setup.exe")])
+        )
+        self.assertIsNone(raw_u)
+        self.assertEqual(reason, "unsupported_format")
+
+        # Standalone entry (no preview+original pairing)
+        entry = entry_from_raw(raw_v, "video", "mp4", "m4xmudovvv")
+        self.assertIsNone(entry.preview_message_id)
+        self.assertEqual(entry.id, "2577")
+
+        # Asset name extraction for cleanup deletion
+        self.assertEqual(
+            asset_name_from_url(
+                "https://github.com/maxmudovsanjar/m4xmudovv-wallpapers/releases/download/wallpapers-pack-1/wp-2576-clip.mp4"
+            ),
+            "wp-2576-clip.mp4",
+        )
+        self.assertEqual(asset_name_from_url(""), "")
 
 
 if __name__ == "__main__":
