@@ -24,6 +24,8 @@ from workshop_backend.release_sync import (  # noqa: E402
     candidate_timestamps,
     choose_release_tag,
     compute_sha256,
+    describe_message_for_report,
+    format_report_line,
     is_usable_frame,
     media_changed,
     metadata_changed,
@@ -171,6 +173,69 @@ class ReleaseSyncTests(unittest.TestCase):
         self.assertEqual(item["resolution"], "3840x2160")
         self.assertEqual(item["duration"], 12.35)
         self.assertEqual(build_catalog_item(item_state, "m4xmudovvv")["tags"], ["cyber", "city"])
+
+    def test_report_mode_config_and_formatting(self):
+        cfg = BotSyncConfig.from_env({"TG_REPORT_ONLY": "true", "TG_START_ID": "2500", "TG_END_ID": "2510"})
+        self.assertTrue(cfg.report_only)
+        self.assertEqual(cfg.start_id, 2500)
+        self.assertEqual(cfg.end_id, 2510)
+
+        class DocumentAttributeFilename:
+            def __init__(self, file_name):
+                self.file_name = file_name
+
+        class DocumentAttributeVideo:
+            def __init__(self, supports_streaming):
+                self.supports_streaming = supports_streaming
+
+        class FakeDoc:
+            def __init__(self):
+                self.mime_type = "video/mp4"
+                self.size = 13_302_023
+                self.attributes = [
+                    DocumentAttributeVideo(supports_streaming=True),
+                    DocumentAttributeFilename("clip.mp4"),
+                ]
+                self.thumbs = [object()]
+
+        class FakeMsg:
+            def __init__(self):
+                self.id = 2577
+                self.media = object()
+                self.document = FakeDoc()
+
+        info = describe_message_for_report(FakeMsg())
+        self.assertEqual(info["id"], 2577)
+        self.assertEqual(info["media_kind"], "document")
+        self.assertEqual(info["filename"], "clip.mp4")
+        self.assertEqual(info["mime_type"], "video/mp4")
+        self.assertEqual(info["size"], 13_302_023)
+        self.assertEqual(info["attributes"], ["DocumentAttributeVideo", "DocumentAttributeFilename"])
+        self.assertTrue(info["supports_streaming"])
+        self.assertTrue(info["has_thumb"])
+        line = format_report_line(info)
+        self.assertIn("id=2577", line)
+        self.assertIn("supports_streaming=True", line)
+        self.assertIn("has_thumb=True", line)
+        self.assertIn("attrs=[DocumentAttributeVideo,DocumentAttributeFilename]", line)
+
+        class FakePhotoSize:
+            size = 54321
+
+        class FakePhoto:
+            sizes = [FakePhotoSize()]
+
+        class FakePhotoMsg:
+            id = 2580
+            media = object()
+            document = None
+            photo = FakePhoto()
+
+        photo_info = describe_message_for_report(FakePhotoMsg())
+        self.assertEqual(photo_info["media_kind"], "photo")
+        self.assertEqual(photo_info["size"], 54321)
+        self.assertIsNone(photo_info["supports_streaming"])
+        self.assertTrue(photo_info["has_thumb"])
 
 
 if __name__ == "__main__":

@@ -96,6 +96,7 @@ class BotSyncConfig:
     recheck_all: bool = False
     recheck_recent: int = 200
     thumb_width: int = DEFAULT_THUMB_WIDTH
+    report_only: bool = False
     dry_run: bool = False
 
     @property
@@ -150,6 +151,8 @@ class BotSyncConfig:
             recheck_all=(source.get("TG_RECHECK_ALL") or "").strip().lower()
             in {"1", "true", "yes"},
             recheck_recent=_env_int(source, "TG_RECHECK_RECENT", 200, 0),
+            report_only=(source.get("TG_REPORT_ONLY") or "").strip().lower()
+            in {"1", "true", "yes"},
             dry_run=(source.get("DRY_RUN") or "").strip().lower()
             in {"1", "true", "yes"},
         )
@@ -217,6 +220,85 @@ def parse_iso_date(value: Any) -> str:
 def extract_edit_date(message: Any) -> str:
     edit_date = getattr(message, "edit_date", None)
     return parse_iso_date(edit_date) if edit_date is not None else ""
+
+
+def describe_message_for_report(message: Any) -> dict[str, Any]:
+    """Extracts read-only diagnostic metadata for a Telegram post without downloading media."""
+    msg_id = int(getattr(message, "id", 0) or 0)
+    media = getattr(message, "media", None)
+    document = getattr(message, "document", None) or getattr(media, "document", None)
+    if document is not None:
+        attrs = list(getattr(document, "attributes", None) or [])
+        attr_names: list[str] = []
+        filename = ""
+        supports_streaming: bool | None = None
+        for attr in attrs:
+            cls_name = str(getattr(attr, "className", attr.__class__.__name__))
+            attr_names.append(cls_name)
+            if cls_name == "DocumentAttributeFilename":
+                filename = str(getattr(attr, "file_name", "") or "")
+            elif cls_name == "DocumentAttributeVideo":
+                raw_streaming = getattr(attr, "supports_streaming", None)
+                supports_streaming = bool(raw_streaming) if raw_streaming is not None else None
+        thumbs = list(getattr(document, "thumbs", None) or [])
+        return {
+            "id": msg_id,
+            "media_kind": "document",
+            "filename": filename,
+            "mime_type": str(getattr(document, "mime_type", "") or ""),
+            "size": int(getattr(document, "size", 0) or 0),
+            "attributes": attr_names,
+            "supports_streaming": supports_streaming,
+            "has_thumb": len(thumbs) > 0,
+        }
+
+    photo = getattr(message, "photo", None) or getattr(media, "photo", None)
+    if photo is not None:
+        sizes = list(getattr(photo, "sizes", None) or [])
+        best_size = 0
+        for size_obj in sizes:
+            if hasattr(size_obj, "size"):
+                best_size = max(best_size, int(getattr(size_obj, "size", 0) or 0))
+            elif hasattr(size_obj, "sizes"):
+                sz_list = getattr(size_obj, "sizes", None) or []
+                if sz_list:
+                    best_size = max(best_size, int(max(sz_list)))
+        return {
+            "id": msg_id,
+            "media_kind": "photo",
+            "filename": "",
+            "mime_type": "image/jpeg",
+            "size": best_size,
+            "attributes": [],
+            "supports_streaming": None,
+            "has_thumb": len(sizes) > 0,
+        }
+
+    kind = media.__class__.__name__ if media is not None else "none"
+    return {
+        "id": msg_id,
+        "media_kind": kind,
+        "filename": "",
+        "mime_type": "",
+        "size": 0,
+        "attributes": [],
+        "supports_streaming": None,
+        "has_thumb": False,
+    }
+
+
+def format_report_line(info: Mapping[str, Any]) -> str:
+    attrs = ",".join(info.get("attributes") or [])
+    return (
+        f"id={info.get('id')} "
+        f"kind={info.get('media_kind')} "
+        f'filename="{info.get("filename", "")}" '
+        f'mime="{info.get("mime_type", "")}" '
+        f"size={info.get('size', 0)} "
+        f"attrs=[{attrs}] "
+        f"supports_streaming={info.get('supports_streaming')} "
+        f"has_thumb={info.get('has_thumb')}"
+    )
 
 
 def extract_message_metadata(message: Any) -> RawMessage | None:
@@ -836,6 +918,20 @@ async def run_sync(config: BotSyncConfig, state_path: Path, catalog_path: Path) 
         entity = await client.get_entity(config.channel)
         print(f"[sync] Connected via bot token to @{config.channel}")
 
+        if config.report_only:
+            report_start = config.start_id
+            range_desc = f"{report_start}..{config.end_id}" if config.end_id > 0 else f"{report_start}..auto"
+            print(f"[report] Read-only scan for message IDs {range_desc} (nothing downloaded or modified).")
+            report_msgs, highest_seen = await _scan_new_messages(client, entity, config, report_start)
+            for msg_id in sorted(report_msgs.keys()):
+                info = describe_message_for_report(report_msgs[msg_id])
+                print(f"[report] {format_report_line(info)}")
+            print(
+                f"[report] Done. media_posts={len(report_msgs)} highest_id_seen={highest_seen} "
+                "(no files downloaded, no releases/state/catalog changed)."
+            )
+            return 0
+
         # 1. Re-check known IDs (metadata only) to catch edited captions or replaced files.
         known_ids = sorted(int(k) for k in items_state.keys() if k.isdigit())
         if not config.recheck_all and config.recheck_recent > 0:
@@ -1016,6 +1112,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--start-id", type=int, default=0)
     parser.add_argument("--end-id", type=int, default=0)
     parser.add_argument("--recheck-all", action="store_true")
+    parser.add_argument("--report-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args(argv)
 
@@ -1030,6 +1127,8 @@ def main(argv: list[str] | None = None) -> int:
         config.end_id = args.end_id
     if args.recheck_all:
         config.recheck_all = True
+    if args.report_only:
+        config.report_only = True
     if args.dry_run:
         config.dry_run = True
     return asyncio.run(run_sync(config, args.state, args.catalog))

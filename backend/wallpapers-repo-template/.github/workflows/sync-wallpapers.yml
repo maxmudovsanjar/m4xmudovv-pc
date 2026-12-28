@@ -19,6 +19,11 @@ on:
         type: boolean
         required: false
         default: false
+      report_only:
+        description: "Read-only report mode: log metadata for the ID range without downloading or changing anything"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -71,12 +76,14 @@ jobs:
           TG_START_ID: ${{ inputs.start_id }}
           TG_END_ID: ${{ inputs.end_id }}
           TG_RECHECK_ALL: ${{ inputs.recheck_all }}
+          TG_REPORT_ONLY: ${{ inputs.report_only }}
         run: |
           python -m workshop_backend.release_sync \
             --state sync_state.json \
             --catalog catalog.json
 
       - name: Commit updated catalog.json and sync_state.json
+        if: ${{ !inputs.report_only }}
         working-directory: wallpapers-repo
         run: |
           git config user.name "github-actions[bot]"
